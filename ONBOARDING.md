@@ -573,6 +573,8 @@ Final shape:
 - agent_fix_label: code-guardian:fix  # human-managed label that asks for one fix round
 - review_progress: enabled             # progress check on the PR; omit = disabled
 - approve_after_rounds: 3              # from this review round on, no 🔴 = APPROVE, 🟡 listed; omit = off
+- skip_human_reviewed: disabled        # enabled = no first review on a PR a person already reviewed; omit = disabled
+- rereview_requires_commits: disabled  # enabled = re-review only after new commits; omit = disabled
 - ci_triage: enabled                   # one comment explaining a failing check; omit = disabled
 - review_dispatch: enabled             # every PR after a heartbeat's first starts in a session of its own (default); or: disabled
 - session_awareness: enabled           # platform session list + HEAD signals (docs/sessions.md); omit = enabled

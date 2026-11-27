@@ -96,6 +96,18 @@ exception (`benchmark_judge`).
   ([finding-form.md](finding-form.md) → **The approval bar**). A round is one
   posted review of this agent on the PR; the urgent rapid pass is not a round.
   🔴 still blocks; auto-merge still needs no open 🟡 ([auto-merge.md](auto-merge.md)).
+- **`skip_human_reviewed`** — `enabled` | `disabled`. **Missing = `disabled`.**
+  `enabled` gives no first review to a PR that a person already reviewed: a
+  submitted review without this agent's marker, from an account that is not a
+  bot and not the PR author. A re-review trigger on the PR (the label, a review
+  request, the delta label) still starts the review
+  ([worklist.md](worklist.md) → **The pre-flight contract**).
+- **`rereview_requires_commits`** — `enabled` | `disabled`. **Missing =
+  `disabled`.** `enabled` re-reviews only after new commits: a trigger at the
+  reviewed SHA is cleared, also after a description edit or a dismissed review
+  ([review-bookkeeping.md](review-bookkeeping.md) → **Label bookkeeping**),
+  and a review guide that a round did not publish starts no second round at
+  that head ([artifact.md](artifact.md) → **Review guide**).
 - **`ci_triage`** — `enabled` | `disabled`. **Missing = `disabled`.** After a
   review posts, a failing check on the reviewed SHA gets one comment naming the
   probable cause and the smallest fix ([ci-triage.md](ci-triage.md)).

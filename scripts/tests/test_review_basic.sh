@@ -17,6 +17,34 @@ assert_jq '.reviews_due[0] | .number == 1 and .kind == "first" and .takeover == 
 assert_jq '.reviews_due[0].draft == false' 'a non-draft entry says draft false'
 assert_jq '.read_set == ["docs/review.md","docs/finding-form.md","docs/skills.md","work/MEMORY.md","work/LESSONS.md"]' 'a plain first review reads the core set and no rare-case file'
 
+# --- skip_human_reviewed: a person already reviewed → no first review --------
+new_case first_review_skip_human_reviewed
+base_config '- skip_human_reviewed: enabled'
+pr_json 1 "plain PR" '[]' "$SHA1" | open_prs_fx
+printf '[{"user":{"login":"bob","type":"User"},"state":"COMMENTED","body":"a note"}]' \
+  | fx "api repos/acme/widgets/pulls/1/reviews?per_page=100"
+run_preflight review
+assert_jq '.reviews_due == []' 'a PR a person reviewed gets no first review'
+assert_jq '.logs | any(contains("bob already reviewed it"))' 'the skip names the reviewer'
+
+# --- skip_human_reviewed: only the author and a bot reviewed → first review ----
+new_case first_review_skip_human_none
+base_config '- skip_human_reviewed: enabled'
+pr_json 1 "plain PR" '[]' "$SHA1" | open_prs_fx
+printf '[{"user":{"login":"alice","type":"User"},"state":"COMMENTED","body":"self note"},{"user":{"login":"ci[bot]","type":"Bot"},"state":"COMMENTED","body":"lint"}]' \
+  | fx "api repos/acme/widgets/pulls/1/reviews?per_page=100"
+run_preflight review
+assert_jq '.reviews_due | length == 1 and .[0].kind == "first"' 'the author and a bot are not reviewers'
+
+# --- skip_human_reviewed: a person reviewed, the label asks → first review ----
+new_case first_review_skip_human_triggered
+base_config '- skip_human_reviewed: enabled'
+pr_json 1 "plain PR" '[{"name":"cg-rereview"}]' "$SHA1" | open_prs_fx
+printf '[{"user":{"login":"bob","type":"User"},"state":"APPROVED","body":""}]' \
+  | fx "api repos/acme/widgets/pulls/1/reviews?per_page=100"
+run_preflight review
+assert_jq '.reviews_due | length == 1 and .[0].kind == "first"' 'a re-review trigger still starts the review'
+
 # --- a draft without a review label → no review decision ---------------------
 new_case draft_without_label
 base_config '- rereview_delta_label: cg-delta'
@@ -170,6 +198,25 @@ assert_jq '.reviews_due[0] | .kind == "re-review" and .description_changed == tr
 assert_jq '.label_cleanups_due | length == 0' 'the trigger is served, not cleared'
 assert_jq '.logs | any(contains("description was edited"))' 'the reason is logged'
 
+# --- rereview_requires_commits: an edited description is no reason → cleanup --
+new_case rereview_requires_commits_edited
+base_config '- rereview_requires_commits: enabled'
+pr_json 1 "plain PR" '[{"name":"cg-rereview"}]' "$SHA1" | open_prs_fx
+add_row 1 "$SHA1" "$(iso_ago 3600)" APPROVE done
+fx_body_edited 1 "$(iso_ago 600)"
+run_preflight review
+assert_jq '(.reviews_due | length) == 0 and (.label_cleanups_due | length) == 1' 'no new commits: the trigger is cleared, no re-review'
+
+# --- rereview_requires_commits: a dismissed review is no reason → cleanup -----
+new_case rereview_requires_commits_dismissed
+base_config '- rereview_requires_commits: enabled'
+pr_json 1 "plain PR" '[{"name":"cg-rereview"}]' "$SHA1" | open_prs_fx
+add_row 1 "$SHA1" "$(iso_ago 3600)" CHANGES_REQUESTED done
+printf '{"data":{"repository":{"pullRequest":{"lastEditedAt":null,"reviews":{"nodes":[{"state":"DISMISSED","body":"x <!-- cg:review headRefOid=%s -->","commit":{"oid":"%s"}}]}}}}}' \
+  "$SHA1" "$SHA1" > "$GH_FIXTURES/graphql_pr_lastedited_1"
+run_preflight review
+assert_jq '(.reviews_due | length) == 0 and (.label_cleanups_due | length) == 1' 'a dismissal without new commits: cleanup only'
+
 # --- a guide label no review saw, at the reviewed HEAD → a guide round ---------
 new_case guide_label_unseen
 base_config '- guide_label: cg-guide'
@@ -193,6 +240,15 @@ run_preflight review
 assert_jq '.reviews_due[0] | .kind == "re-review" and .guide_requested == true and .full == false and .head_sha == "'"$SHA1"'"' \
   'an owed guide starts a delta round at the reviewed SHA'
 assert_jq '.logs | any(contains("published no guide"))' 'the reason is logged'
+
+new_case guide_owed_requires_commits
+base_config '- rereview_requires_commits: enabled'
+pr_json 1 "plain PR" '[]' "$SHA1" | open_prs_fx
+add_row 1 "$SHA1" "$(iso_ago 3600)" COMMENT done
+history_fx 1 "${SHA1:0:7}"
+printf '<!-- guide-owed -->\n' >> "$WORK/reviews/pr-1.md"
+run_preflight review
+assert_jq '.reviews_due | length == 0' 'rereview_requires_commits: an owed guide starts no second review at one head'
 
 new_case guide_owed_new_commits
 base_config

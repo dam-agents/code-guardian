@@ -26,7 +26,8 @@ never fatal — preflight re-emits the entry.
   `<!-- trigger-cleanup-reply: <sha> -->` to `reviews/pr-<n>.md`, which keeps
   it to one reply per head. An edited description or a dismissed review
   arrives as a `reviews_due` entry instead ([review-rereview.md](review-rereview.md)
-  → **Same-SHA re-review**).
+  → **Same-SHA re-review**), except under `rereview_requires_commits: enabled`,
+  where it is a cleanup too ([config.md](config.md)).
 
 ## Pruning (`prunes_due`)
 
