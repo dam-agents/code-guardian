@@ -190,6 +190,11 @@ GUIDE_LABEL="$(cfg guide_label)"   # a person asks for the review guide (docs/ar
 # the review round from which no open 🔴 means APPROVE (docs/finding-form.md → approval bar)
 APPROVE_AFTER="$(cfg approve_after_rounds)"
 case "$APPROVE_AFTER" in (''|*[!0-9]*|0*) APPROVE_AFTER="";; esac
+# review_verdict: private posts every review as a plain COMMENT with no verdict
+# shown; the verdict goes to the chat only (docs/config.md). review_footer:
+# disabled leaves the signature line out of the posted body
+VERDICT_VIS="$(cfg review_verdict)"; [ "$VERDICT_VIS" = private ] || VERDICT_VIS=public
+FOOTER_ON="$(cfg review_footer)"; [ "$FOOTER_ON" = disabled ] || FOOTER_ON=enabled
 # lib/paths.sh is optional: unreadable, no path forces a triage
 . "$SCRIPT_DIR/lib/paths.sh" 2>/dev/null || path_glob_match() { return 1; }
 DEF_REF="$(cfg definition_repo)"
@@ -2099,7 +2104,11 @@ cmd_compose_brief() {
         "$([ -n "$(guide_label_on)" ] || [ -n "$(guide_marker)" ] || printf 'your triage is `needs-human` and ')"
     else printf '### %s\n<that skill'"'"'s findings, or its clean-run line>\n\n' "$sec"; fi
   done
-  printf '### Verdict\n<APPROVE | REQUEST_CHANGES | COMMENT> — <one sentence>\n\n'
+  if [ "$VERDICT_VIS" = private ]; then
+    printf 'The verdict is private (`review_verdict: private`): leave `### Verdict` out of this body, pass the verdict to `post --verdict` as usual — it posts a plain COMMENT — and give the verdict with its sentence in the chat report only (docs/finding-form.md → **The approval bar**).\n\n'
+  else
+    printf '### Verdict\n<APPROVE | REQUEST_CHANGES | COMMENT> — <one sentence>\n\n'
+  fi
   local round cap; round="$(ctx_get '.round // empty')"; cap="$(ctx_get '.approve_after_rounds // empty')"
   [ -n "$round" ] && [ -n "$cap" ] && [ "$round" -ge "$cap" ] \
     && printf 'This is review round %s and `approve_after_rounds` is %s: with no open 🔴 the verdict is APPROVE, every open 🟡 stays listed, and the verdict sentence names the round limit (docs/finding-form.md → **The approval bar**).\n\n' "$round" "$cap"
@@ -2206,6 +2215,7 @@ guide_brief() { # <skill> <section> <built|kept|refresh> <line> <html>
 # COMMENT (docs/github-access.md → Own pull request). A 422 that says so turns
 # the one retry into a COMMENT too, for an identity cache that is not there.
 review_event() { # <verdict> → the event GitHub accepts from this account
+  [ "$VERDICT_VIS" = private ] && { printf COMMENT; return 0; }
   local a t; a="$(ctx_get '.author')"
   t="$(token_login)"; [ -n "$t" ] || { identity_refresh >/dev/null 2>&1; t="$(token_login)"; }
   if [ "$1" != COMMENT ] && [ -n "$a" ] && [ "$a" = "$t" ]; then printf COMMENT; else printf '%s' "$1"; fi
@@ -2214,6 +2224,7 @@ review_event() { # <verdict> → the event GitHub accepts from this account
 # the error text of a failed call is both streams
 own_pr_refused() { printf '%s' "$1" | grep -qiE 'own pull request'; }   # <error text>
 own_pr_note() { # <verdict> → the body line that names the verdict GitHub did not take
+  [ "$VERDICT_VIS" = private ] && return 0   # a private verdict is never shown
   printf '> **Verdict: %s.** This account opened the pull request. GitHub does not let it approve or request changes, so this review is a comment.\n\n' "$1"
 }
 
@@ -2240,7 +2251,10 @@ cmd_rapid() {
          resp="$(gh api "repos/$REPO/pulls/$N/reviews" -X POST --input "$PAYLOAD" 2>/dev/null)"; } \
     || { rm -f "$PAYLOAD" "$CTX/rapid.err"; fail "rapid POST did not succeed after one retry"; }
   rm -f "$PAYLOAD" "$CTX/rapid.err"
-  [ "$ev" = "$verdict" ] || logev warn review_pr "PR #$N: rapid $verdict posted as COMMENT — this account opened the pull request"
+  if [ "$ev" != "$verdict" ]; then
+    if [ "$VERDICT_VIS" = private ]; then logev info review_pr "PR #$N: rapid $verdict posted as COMMENT — review_verdict is private"
+    else logev warn review_pr "PR #$N: rapid $verdict posted as COMMENT — this account opened the pull request"; fi
+  fi
   write_row "$sha" "$(now_iso)" RAPID in_progress
   jq '.rapid_posted = true' "$CTX/pr.json" > "$CTX/pr.json.tmp" && mv "$CTX/pr.json.tmp" "$CTX/pr.json" && ctx_save
   logstep "${sha:0:7} rapid posted"
@@ -2250,6 +2264,7 @@ cmd_rapid() {
   [ "$verdict" = "APPROVE" ] || dismissed="$(dismiss_approvals "${rid:-0}" "${sha:0:7}" "$verdict" rapid)"
   local ptxt="rapid review: approved · full review running"
   [ "$verdict" = "APPROVE" ] || ptxt="rapid review: changes requested · full review running"
+  [ "$VERDICT_VIS" = private ] && ptxt="rapid review posted · full review running"
   progress pending "$ptxt" "$(printf '%s' "$resp" | jq -r '.html_url // empty')"
   out "$(printf '%s' "$resp" | jq -c --arg v "$verdict" --arg ev "$ev" --argjson d "${dismissed:-null}" '{outcome:"posted", phase:"rapid", verdict:$v, event:$ev, review_id:.id, url:.html_url, dismissed_approval:$d}')"
 }
@@ -2569,14 +2584,16 @@ cmd_post() {
 
   build_payload() { # <comments-json> <moved-json> → $PAYLOAD; findings-json gets inline:false for moved anchors
     fj="$(jq -c --argjson m "$2" 'map(. as $f | if any($m[]; .path == $f.file and .line == $f.line) then .inline = false else . end)' "$FINDINGS" | sed 's/--/–/g')"
-    { printf '🛡️ **%s** — %s Code Review @ `%s`\n\n' "$BOT_NAME" "$emoji" "$sha7"
+    { if [ "$VERDICT_VIS" = private ]; then printf '🛡️ **%s** — Code Review @ `%s`\n\n' "$BOT_NAME" "$sha7"
+      else printf '🛡️ **%s** — %s Code Review @ `%s`\n\n' "$BOT_NAME" "$emoji" "$sha7"; fi
       [ "$EVENT" = "$VERDICT" ] || own_pr_note "$VERDICT"
       cat "$BODY"
       if [ "$(printf '%s' "$2" | jq length)" -gt 0 ]; then
         printf '\n\n### Findings not anchorable inline\n\n'
         printf '%s' "$2" | jq -r '.[] | "- `\(.path):\(.line // "-")` — \(.body | gsub("\n"; "\n  "))"'
       fi
-      printf '\n\n---\n%s\n\n\n<!-- findings-json: %s -->\n' "$footer" "$fj"
+      if [ "$FOOTER_ON" = disabled ]; then printf '\n\n\n<!-- findings-json: %s -->\n' "$fj"
+      else printf '\n\n---\n%s\n\n\n<!-- findings-json: %s -->\n' "$footer" "$fj"; fi
       [ -n "$mj" ] && printf '<!-- review-meta: %s -->\n' "$mj" || :
       printf '<!-- %s headRefOid=%s -->\n' "$REVIEW_MARKER" "$sha"
     } > "$CTX/body.posted.md"
@@ -2618,7 +2635,10 @@ cmd_post() {
   rm -f "$PAYLOAD"
   local rid url; rid="$(printf '%s' "$resp" | jq -r '.id // empty')"; url="$(printf '%s' "$resp" | jq -r '.html_url // empty')"
   logstep "$sha7 posted $VERDICT"
-  [ "$EVENT" = "$VERDICT" ] || logev warn review_pr "PR #$N: $VERDICT posted as COMMENT — this account opened the pull request"
+  if [ "$EVENT" != "$VERDICT" ]; then
+    if [ "$VERDICT_VIS" = private ]; then logev info review_pr "PR #$N: $VERDICT posted as COMMENT — review_verdict is private"
+    else logev warn review_pr "PR #$N: $VERDICT posted as COMMENT — this account opened the pull request"; fi
+  fi
 
   # --- trigger removal, stale-approval dismissal ---
   local label_removed=false dismissed=null tl
@@ -2666,7 +2686,8 @@ cmd_post() {
   w="$(jq '[.[] | select(.severity=="warning" and .status!="fixed")] | length' "$FINDINGS")"
   s="$(jq '[.[] | select(.severity=="suggestion" and .status!="fixed")] | length' "$FINDINGS")"
   took=$(( (NOW_EPOCH - $(iso2epoch "$(ctx_get '.locked_at')")) / 60 )); [ "$took" -lt 0 ] && took=0
-  progress success "$VERDICT · $c critical, $w warning, $s suggestion · took ${took}m" "$url"
+  if [ "$VERDICT_VIS" = private ]; then progress success "review posted · $c critical, $w warning, $s suggestion · took ${took}m" "$url"
+  else progress success "$VERDICT · $c critical, $w warning, $s suggestion · took ${took}m" "$url"; fi
   logstep "$sha7 done"
   cleanup
   out "$(jq -nc --arg v "$VERDICT" --arg id "$rid" --arg u "$url" --argjson m "$moved" --argjson lr "$label_removed" --argjson d "${dismissed:-null}" \

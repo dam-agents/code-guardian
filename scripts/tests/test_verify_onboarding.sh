@@ -293,6 +293,19 @@ run_verify
 assert_out 'ok +config-approve_after_rounds' 'a positive round limit is valid'
 assert_not_out "warn config-keys .*'approve_after_rounds'" 'the round limit is a known key'
 
+new_case review_verdict_footer_values
+seed_home; seed_memory; seed_lessons
+verify_config '- review_verdict: private' '- review_footer: disabled'
+run_verify
+assert_out 'ok +config-review_verdict' 'review_verdict private is valid'
+assert_out 'ok +config-review_footer' 'review_footer disabled is valid'
+
+new_case review_verdict_with_rounds
+seed_home; seed_memory; seed_lessons
+verify_config '- review_verdict: private' '- approve_after_rounds: 2'
+run_verify
+assert_out 'warn config-review_verdict .*approve_after_rounds has no effect' 'a round limit under a private verdict warns'
+
 new_case approve_after_rounds_zero
 seed_home; seed_memory; seed_lessons
 verify_config '- approve_after_rounds: 0'

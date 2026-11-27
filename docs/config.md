@@ -96,6 +96,17 @@ exception (`benchmark_judge`).
   ([finding-form.md](finding-form.md) → **The approval bar**). A round is one
   posted review of this agent on the PR; the urgent rapid pass is not a round.
   🔴 still blocks; auto-merge still needs no open 🟡 ([auto-merge.md](auto-merge.md)).
+- **`review_verdict`** — `public` | `private`. **Missing = `public`.**
+  `private` posts every review as a plain GitHub `COMMENT` — never an approval
+  or a change request — with no verdict emoji, no `### Verdict` section, no
+  verdict note and no verdict in the progress signal; the verdict goes to the chat report only. The verdict itself,
+  the tracking row and auto-merge's check are unchanged
+  ([finding-form.md](finding-form.md) → **The approval bar**), so every
+  approval on GitHub comes from a person.
+- **`review_footer`** — `enabled` | `disabled`. **Missing = `enabled`.**
+  `disabled` leaves the signature line (`_Review by …_`) out of every posted
+  review; the hidden marker and `findings-json` stay
+  ([review-mechanics.md](review-mechanics.md) → **Summary body format**).
 - **`ci_triage`** — `enabled` | `disabled`. **Missing = `disabled`.** After a
   review posts, a failing check on the reviewed SHA gets one comment naming the
   probable cause and the smallest fix ([ci-triage.md](ci-triage.md)).

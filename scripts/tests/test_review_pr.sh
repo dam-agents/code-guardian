@@ -1129,6 +1129,24 @@ jq -e -s 'any(.[]; .event == "COMMENT" and (.body | contains("**Verdict: REQUEST
   || { printf 'FAIL %s: POST count %s\n' "$CASE" "$(grep -c 'reviews -X POST' "$SANDBOX/gh.log")"; FAILED=1; }
 assert_file_contains "$WORK/REVIEWS.md" "| 1 | $B1_SHA | .* | REQUEST_CHANGES | done |" 'the row keeps the verdict'
 
+# --- post: review_verdict private posts a plain COMMENT; review_footer disabled drops the signature
+setup post_verdict_private '- review_verdict: private' '- review_footer: disabled'
+pr_fx open
+run_rp prepare 1
+printf '### Summary\nx\n' > "$SANDBOX/body.md"
+printf '[]' > "$SANDBOX/findings.json"
+printf '{"id":82,"html_url":"https://example.test/r/82","state":"COMMENTED"}' | fx "$(POST_SLUG)"
+CLAUDECODE=1 run_rp post 1 --verdict APPROVE --body "$SANDBOX/body.md" --findings "$SANDBOX/findings.json" --model claude-test-1
+assert_jq '.outcome == "posted" and .verdict == "APPROVE" and .event == "COMMENT"' 'the verdict stays, the event is a comment'
+jq -e -s 'any(.[]; .event == "COMMENT" and (.body | startswith("🛡️ **Code Guardian** — Code Review @")) and (.body | contains("Verdict") | not))' "$SANDBOX/gh.log.input" >/dev/null \
+  && printf 'ok   %s: the body shows no verdict\n' "$CASE" \
+  || { printf 'FAIL %s: payload %s\n' "$CASE" "$(cat "$SANDBOX/gh.log.input" 2>/dev/null)"; FAILED=1; }
+assert_file_contains "$WORK/reviews/pr-1.md" "<!-- cg:review headRefOid=$B1_SHA -->" 'the marker stays without the footer'
+grep -q 'automated code guardian' "$WORK/reviews/pr-1.md" \
+  && { printf 'FAIL %s: the footer reached the posted body\n' "$CASE"; FAILED=1; } \
+  || printf 'ok   %s: no signature line under review_footer: disabled\n' "$CASE"
+assert_file_contains "$WORK/REVIEWS.md" "| 1 | $B1_SHA | .* | APPROVE | done |" 'the row keeps the verdict'
+
 # --- the same refusal without an identity cache: the one retry is a COMMENT -----
 # gh prints the refusal in the error body on stdout; stderr has the message only
 own_pr_422_fx() {
