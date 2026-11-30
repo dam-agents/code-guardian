@@ -99,7 +99,9 @@ exception (`benchmark_judge`).
 - **`review_verdict`** — `public` | `private`. **Missing = `public`.**
   `private` posts every review as a plain GitHub `COMMENT` — never an approval
   or a change request — with no verdict emoji, no `### Verdict` section, no
-  verdict note and no verdict in the progress signal; the verdict goes to the chat report only. The verdict itself,
+  verdict note, no verdict in the progress signal, a re-review's `Previous HEAD`
+  line or a stale-approval dismissal message, and no approval sentence in a rapid
+  review; the verdict goes to the chat report only. The verdict itself,
   the tracking row and auto-merge's check are unchanged
   ([finding-form.md](finding-form.md) → **The approval bar**), so every
   approval on GitHub comes from a person.

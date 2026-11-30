@@ -306,6 +306,12 @@ verify_config '- review_verdict: private' '- approve_after_rounds: 2'
 run_verify
 assert_out 'warn config-review_verdict .*approve_after_rounds has no effect' 'a round limit under a private verdict warns'
 
+new_case review_verdict_with_auto_merge
+seed_home; seed_memory; seed_lessons
+verify_config '- review_verdict: private' '- auto_merge: enabled' '- auto_merge_label: cg-automerge'
+run_verify
+assert_out 'warn config-review_verdict .*auto_merge still merges' 'auto-merge under a private verdict warns'
+
 new_case approve_after_rounds_zero
 seed_home; seed_memory; seed_lessons
 verify_config '- approve_after_rounds: 0'

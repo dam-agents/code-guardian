@@ -1784,6 +1784,35 @@ run_rp post 1 --verdict COMMENT --body "$SANDBOX/body.md" --findings "$SANDBOX/f
 assert_jq '.outcome == "posted" and .dismissed_approval == 5' 'stale approval dismissed'
 assert_call 'reviews/5/dismissals -X PUT' 'dismissal call issued'
 
+# --- post: under review_verdict private, the dismissal message names no verdict --
+setup post_dismiss_private '- review_verdict: private'
+printf '# PR #1: alpha PR\n\n## Review at aaaaaaa — %s — APPROVE\n\nx\n' "$(iso_ago 7200)" > "$WORK/reviews/pr-1.md"
+add_row 1 "0000000000000000000000000000000000000000" "$(iso_ago 7200)" APPROVE awaiting_label
+pr_fx open '["cg-rereview"]'
+run_rp prepare 1
+printf '[{"id":5,"state":"APPROVED","user":{"login":"test-bot"},"body":"ok <!-- cg:review headRefOid=0000000000000000000000000000000000000000 -->"}]' | fx 'api repos/acme/widgets/pulls/1/reviews?per_page=100'
+printf '### Summary\nx\n' > "$SANDBOX/body.md"; printf '[]' > "$SANDBOX/findings.json"
+printf '{"id":79,"html_url":"https://example.test/r/79","state":"COMMENTED"}' | fx "$(POST_SLUG)"
+run_rp post 1 --verdict REQUEST_CHANGES --body "$SANDBOX/body.md" --findings "$SANDBOX/findings.json"
+assert_jq '.outcome == "posted" and .event == "COMMENT" and .dismissed_approval == 5' 'the stale approval is dismissed, the review is a comment'
+assert_call "reviews/5/dismissals -X PUT -f event=DISMISS -f message=Superseded by Code Guardian review at ${B1_SHA:0:7}\.$" 'the dismissal message ends after the SHA'
+grep -q 'verdict is now' "$SANDBOX/gh.log" \
+  && { printf 'FAIL %s: the dismissal message names the verdict\n' "$CASE"; FAILED=1; } \
+  || printf 'ok   %s: no verdict in the dismissal message\n' "$CASE"
+
+# --- compose-brief: under review_verdict private, no verdict in the re-review line --
+setup brief_verdict_private '- review_verdict: private'
+printf '# PR #1: alpha PR\n\n## Review at aaaaaaa — %s — COMMENT\n\nx\n' "$(iso_ago 7200)" > "$WORK/reviews/pr-1.md"
+add_row 1 "0000000000000000000000000000000000000000" "$(iso_ago 7200)" COMMENT awaiting_label
+pr_fx open '["cg-rereview"]'
+run_rp prepare 1
+run_rp compose-brief 1
+assert_out_contains 'Previous HEAD: 0000000' 'the re-review line is still pre-filled'
+assert_out_absent 'Previous HEAD: .*— verdict' 'the re-review line names no prior verdict'
+assert_out_absent '^### Verdict' 'the body template has no Verdict section'
+assert_out_contains 'The verdict is private' 'the brief says where the verdict goes'
+run_rp abort 1 "reset"
+
 # --- a refused dismissal is a dismiss warn (monitor: approval_not_revoked) -------
 setup post_dismiss_fail
 printf '# PR #1: alpha PR\n\n## Review at aaaaaaa — %s — APPROVE\n\nx\n' "$(iso_ago 7200)" > "$WORK/reviews/pr-1.md"

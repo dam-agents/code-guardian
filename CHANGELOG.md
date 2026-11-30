@@ -13,7 +13,10 @@ they are released history and stay as written.
 
 ## 15.3.0 — 2026-11-30
 
-**Upgrade:** Nothing — docs are re-read per run.
+**Upgrade:** Nothing to run. The new optional keys are off until the operator
+sets them (docs/config.md): `review_verdict: private` posts every review as a
+plain COMMENT and gives the verdict in the chat only; `review_footer: disabled`
+leaves the signature line out. Tell the operator.
 
 ## 15.2.3 — 2026-11-27
 

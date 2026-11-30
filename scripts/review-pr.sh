@@ -2083,9 +2083,11 @@ cmd_compose_brief() {
     local unreach=""
     jq -e '.reachable == false' "$CTX/delta.json" >/dev/null 2>&1 \
       && unreach=" — unreachable, reviewed the whole PR"
-    printf '### Changes since last review\nPrevious HEAD: %s (%s) — verdict %s%s\n<`block` from `review-pr.sh delta %s <findings>.json`>\n\n' \
+    local pverd=" — verdict $(ctx_get '.prior.verdict // "unknown"')"
+    [ "$VERDICT_VIS" = private ] && pverd=""   # a private verdict is never shown
+    printf '### Changes since last review\nPrevious HEAD: %s (%s)%s%s\n<`block` from `review-pr.sh delta %s <findings>.json`>\n\n' \
       "$(ctx_get 'if .prior.sha then .prior.sha[0:7] else "unknown" end')" "$(ctx_get '.prior.ts // "unknown"')" \
-      "$(ctx_get '.prior.verdict // "unknown"')" "$unreach" "$N"
+      "$pverd" "$unreach" "$N"
     jq -e '.own_change == false' "$CTX/delta.json" >/dev/null 2>&1 \
       && printf 'The range changes nothing in this PR'"'"'s own diff: running each skill is your call — record a skill you do not run with `collect --skip <skill>`; read its base-branch patches against the PR'"'"'s code, settle every prior at its anchor, write the base-merge line, and report a break as a new finding (docs/review-rereview.md → Re-review output).\n\n'
   fi
@@ -2276,7 +2278,9 @@ cmd_rapid() {
 # GitHub App login — except the one just posted; a failed dismissal or review
 # list is logged, not fatal, and the monitor alerts on it (approval_not_revoked).
 dismiss_approvals() {
-  local revs ids aid last=null err what="review"; [ "$4" = "rapid" ] && what="rapid review"
+  local revs ids aid last=null err what="review" msg; [ "$4" = "rapid" ] && what="rapid review"
+  msg="Superseded by $BOT_NAME $what at $2 — verdict is now $3."
+  [ "$VERDICT_VIS" = private ] && msg="Superseded by $BOT_NAME $what at $2."   # names no verdict
   revs="$(gh_get_all "repos/$REPO/pulls/$N/reviews?per_page=100")" \
     || { logev warn dismiss "PR #$N: listing the reviews for a stale approval did not succeed (APPROVE → $3)"; printf null; return 0; }
   ids="$(printf '%s' "$revs" | jq -r --arg b "$(self_trusted_login)" \
@@ -2284,7 +2288,7 @@ dismiss_approvals() {
       '.[] | select(.id != $me and .state == "APPROVED" and ((($b != "") and ((.user.login // "") == $b)) or ((.body // "") | contains($m)) or ((.body // "") | contains($mr)))) | .id' 2>/dev/null)"
   for aid in $ids; do
     if err="$(gh api "repos/$REPO/pulls/$N/reviews/$aid/dismissals" -X PUT -f event=DISMISS \
-         -f message="Superseded by $BOT_NAME $what at $2 — verdict is now $3." 2>&1 >/dev/null)"; then
+         -f message="$msg" 2>&1 >/dev/null)"; then
       last="$aid"; logev info review_pr "PR #$N: dismissed stale approval $aid (APPROVE → $3)"
     else
       # the HTTP code, else gh's first error line (a failure with no answer)
