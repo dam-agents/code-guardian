@@ -53,7 +53,8 @@ orientation and skills, optimized for delivery speed.
    the **rapid marker** `<!-- <review_marker>:rapid headRefOid=<full-sha> -->`
    at the reviewed SHA (`already_posted` → go to phase 2), posts one review with
    `event: <V>` (`COMMENT` on a PR the token's login opened —
-   [github-access.md](github-access.md) → **Own pull request**) and the
+   [github-access.md](github-access.md) → **Own pull request** — and on every
+   PR under `github_verdict: disabled`) and the
    marker appended, sets the REVIEWS.md verdict cell to `RAPID` with a fresh
    timestamp (status stays `in_progress`), logs `rapid posted`, and writes the
    progress status. A `REQUEST_CHANGES` dismisses the agent's standing

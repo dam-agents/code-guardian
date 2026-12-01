@@ -90,8 +90,8 @@ check of the commit ([ci-triage.md](ci-triage.md)).
 | --- | --- | --- | --- |
 | `prepare` — lock written | `pending` | `queued <HH:MM>Z · fetching diff and clone<eta>` | — |
 | `prepare` — clone finished | `pending` | `reviewing since <HH:MM>Z · diff + <k> skill(s)<eta>` | — |
-| Urgent phase 1 — rapid posted | `pending` | `rapid review: approved · full review running` (or `changes requested`) | the rapid review |
-| `post` — review posted | `success` | `<VERDICT> · <a> critical, <b> warning, <c> suggestion · took <m>m` | the posted review |
+| Urgent phase 1 — rapid posted | `pending` | `rapid review: approved · full review running` (or `changes requested`); under `github_verdict: disabled`, `rapid review posted · full review running` | the rapid review |
+| `post` — review posted | `success` | `<VERDICT> · <a> critical, <b> warning, <c> suggestion · took <m>m`; under `github_verdict: disabled`, `review posted · <a> critical, <b> warning, <c> suggestion · took <m>m` | the posted review |
 | `post` / `abort` — posting aborted | `success` | `no review posted — <reason>; retrying next heartbeat` | — |
 | Any command — `state_damaged` | `success` | `no review posted - prepared state damaged; retrying next heartbeat` | — |
 | PR closed mid-review | `success` | `PR closed · <n> <scope> finding(s) in issue #<i>` | the issue |

@@ -64,7 +64,9 @@ agent and reviews them for another:
 
 - When the PR's author is the token's login, `review-pr.sh post` and `rapid`
   send the review as `COMMENT`. The body starts with a line that names the
-  verdict, and the `REVIEWS.md` row keeps the verdict.
+  verdict, and the `REVIEWS.md` row keeps the verdict. Under
+  `github_verdict: disabled` every review is a `COMMENT` and the body has no
+  such line ([config.md](config.md)).
 - When the identity cache is missing, GitHub's refusal (422, "own pull
   request") turns the one retry into a `COMMENT`.
 - The outcome carries `event` beside `verdict`, and a `review_pr` warn logs
