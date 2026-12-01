@@ -1302,6 +1302,7 @@ if [ "$MODE" = "review" ]; then
         && ! guide_label_seen "$WORK/reviews/pr-$n.md" && has_guide=1
       # a `needs-human` review of this head that published no guide owes one;
       # rereview_requires_commits: enabled posts no second review at one head
+      # for it (an unseen guide_label above still starts a guide round)
       has_owed=0
       [ "$REREVIEW_REQUIRES_COMMITS" = disabled ] \
         && [ "$draft" != true ] && [ "$row_status" = "done" ] && [ "$row_sha" = "$sha" ] \

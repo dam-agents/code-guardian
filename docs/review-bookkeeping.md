@@ -16,7 +16,8 @@ never fatal — preflight re-emits the entry.
   reply}` → a trigger on a PR whose live HEAD is reviewed and has nothing new
   to review: no new commit, and — unless `config.rereview_requires_commits`
   is `enabled` — the review there stands and the description is unchanged
-  since. Clear what the entry flags — `label: true` → `$REREVIEW_LABEL`,
+  since; a `guide_label` that no round saw yet is a guide round instead, in
+  both modes. Clear what the entry flags — `label: true` → `$REREVIEW_LABEL`,
   `delta_label: true` → `$REREVIEW_DELTA_LABEL`, `request: true` → your
   pending review request (**Trigger removal**) — and log `PR #<n>: re-review
   trigger present but nothing new since <short-sha> — cleared (<the cleared
@@ -31,6 +32,10 @@ never fatal — preflight re-emits the entry.
   - `enabled` → `No new review: no commit came after the review at
     <short-sha>, and this repository re-reviews only after new commits. To get
     a new review, push a commit.`
+
+  When `config.guide_label` is set and `reviews/pr-<n>.md` has no
+  `<!-- guide-label-seen -->` marker, both variants end with `To get only
+  the review guide at this commit, add the <guide_label> label.`
 
   Under `disabled`, an edited description or a dismissed review arrives as a
   `reviews_due` entry instead ([review-rereview.md](review-rereview.md) →

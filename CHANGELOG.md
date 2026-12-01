@@ -20,7 +20,9 @@ their yes:
    already reviewed; a re-review trigger still starts one.
 2. `rereview_requires_commits: enabled` — a second review only after new
    commits: a trigger at the reviewed head after a description edit, a
-   dismissed review or an owed review guide is cleared instead.
+   dismissed review or an owed review guide is cleared instead. A
+   `guide_label` that no round saw yet still starts a guide round at that
+   head.
 
 ## 15.2.3 — 2026-11-27
 

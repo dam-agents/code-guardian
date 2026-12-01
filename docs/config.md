@@ -103,8 +103,10 @@ exception (`benchmark_judge`).
   request, the delta label) still starts the review
   ([worklist.md](worklist.md) → **The pre-flight contract**).
 - **`rereview_requires_commits`** — `enabled` | `disabled`. **Missing =
-  `disabled`.** `enabled` re-reviews only after new commits: a trigger at the
-  reviewed SHA is cleared, also after a description edit or a dismissed review
+  `disabled`.** `enabled` re-reviews only after new commits, with one
+  exception: a `guide_label` that no round saw yet still starts a guide round
+  at the reviewed SHA. Any other trigger at the reviewed SHA is cleared, also
+  after a description edit or a dismissed review
   ([review-bookkeeping.md](review-bookkeeping.md) → **Label bookkeeping**),
   and a review guide that a round did not publish starts no second round at
   that head and holds no shepherd nudge; the next round at new commits builds
