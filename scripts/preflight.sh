@@ -1373,7 +1373,7 @@ if [ "$MODE" = "review" ]; then
               --argjson d "$([ "$has_delta" -eq 1 ] && echo true || echo false)" \
               --arg sha "$sha" --argjson rp "$REPLY_DUE" \
               '{number:$n, sha:$sha, label:$l, request:$r, delta_label:$d, reply:$rp}')" '. + [$e]')"
-            log "PR #$n: $trig present but nothing new since ${row_sha:0:7} (no commits, no description edit) — trigger cleanup due"
+            log "PR #$n: $trig present but nothing new since ${row_sha:0:7} ($([ "$REREVIEW_REQUIRES_COMMITS" = enabled ] && printf 'no commits; rereview_requires_commits' || printf 'no commits, the description unchanged, the review not dismissed')) — trigger cleanup due"
           fi
         elif [ "$has_guide" -eq 1 ] && [ "$row_status" = "done" ]; then
           add_review "$n" "$sha" "$ref" "$title" "$author" "re-review" false "$prior" "$URG" false false false true
@@ -2186,10 +2186,12 @@ if [ "$MODE" = "shepherd" ]; then
       fi
     fi
     # a reviewer-directed nudge links the review guide; one that a guide round
-    # still owes waits for that round (docs/shepherd.md → Scope and brief)
+    # still owes waits for that round — under rereview_requires_commits:
+    # enabled no such round comes, so it goes now (docs/shepherd.md → Scope and brief)
     guide=""
     if [ "$due" -eq 1 ] && [ "$nudge_class" = "awaiting_review" ] && [ "$dirty" = "false" ]; then
-      if last_review_section "$n" "$head_sha" | grep -qxF '<!-- guide-owed -->'; then
+      if [ "$REREVIEW_REQUIRES_COMMITS" = disabled ] \
+         && last_review_section "$n" "$head_sha" | grep -qxF '<!-- guide-owed -->'; then
         due=0; new_status="${status:-watching}"; next_level="$level"
         log "PR #$n: guide round due — the reviewer nudge waits for the guide"
       else

@@ -107,7 +107,8 @@ exception (`benchmark_judge`).
   reviewed SHA is cleared, also after a description edit or a dismissed review
   ([review-bookkeeping.md](review-bookkeeping.md) → **Label bookkeeping**),
   and a review guide that a round did not publish starts no second round at
-  that head ([artifact.md](artifact.md) → **Review guide**).
+  that head and holds no shepherd nudge; the next round at new commits builds
+  it ([artifact.md](artifact.md) → **Review guide**).
 - **`ci_triage`** — `enabled` | `disabled`. **Missing = `disabled`.** After a
   review posts, a failing check on the reviewed SHA gets one comment naming the
   probable cause and the smallest fix ([ci-triage.md](ci-triage.md)).

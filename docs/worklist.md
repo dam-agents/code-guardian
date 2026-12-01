@@ -67,6 +67,9 @@ the review and nothing more: its `reviews_due` entry carries `draft: true`,
 and it gets no urgent handling, no guide round, no guide page, no progress
 status, no watch rule, no CI triage and no Slack message. It computes:
 
+- the first-review decision: under `skip_human_reviewed: enabled`, no first
+  review on a PR that a person already reviewed, unless a re-review trigger
+  asks ([config.md](config.md));
 - same-SHA dedup, in-progress locks (50-min TTL; takeover only when the holder
   is not live — its session idle, or it is also silent —
   [review-mechanics.md](review-mechanics.md) → **Live holder**);
@@ -103,7 +106,7 @@ run the same way.
 | Key | What it is | Where |
 | --- | --- | --- |
 | `reviews_due` | PRs to review — `kind` (`first`/`re-review`), `prior`, and the `takeover` / `urgent` / `closed` / `full` / `description_changed` / `review_dismissed` / `guide_requested` / `draft` flags; urgent first. Each entry also carries its inventory: `files[]` (classified; `noise_count`, `files_truncated`), `profile_slice` (rows with `verify_live`), `structure_changed`, `history_slice`, `memory_due`, `skill_routing` | [review.md](review.md), [finding-form.md](finding-form.md), [skills.md](skills.md); plus [review-rereview.md](review-rereview.md) for a `re-review`, [review-urgent.md](review-urgent.md) for `urgent` / `closed`, [watches.md](watches.md) with `config.watch_rules` |
-| `label_cleanups_due` | `{number, sha, label, request, delta_label, reply}` — a trigger with nothing new to review (no new commits, no description edit, the review at the SHA not dismissed) → clear what it flags, reply once per head | review-bookkeeping.md → **Label bookkeeping** |
+| `label_cleanups_due` | `{number, sha, label, request, delta_label, reply}` — a trigger with nothing new to review (no new commits; unless `config.rereview_requires_commits` is `enabled`, also no description edit and the review at the SHA not dismissed) → clear what it flags, reply once per head | review-bookkeeping.md → **Label bookkeeping** |
 | `selfheals_due` | a remote marker with no local row → write the REVIEWS.md row | review-bookkeeping.md → **Label bookkeeping** |
 | `prunes_due` | PRs verified CLOSED/MERGED → delete their state, review guide included | review-bookkeeping.md → **Pruning** |
 | `ci_failures_due` | `{number, sha, url, checks[]}` — a reviewed PR whose checks failed on the reviewed SHA → one triage comment | [ci-triage.md](ci-triage.md) + [review.md](review.md) |

@@ -47,7 +47,14 @@ step failed), `post` writes `<!-- guide-owed -->` into its history section.
 With no new commits, preflight gives the PR one guide round at the reviewed
 head (`guide_requested: true`); `prepare` passes the skill's gate as forced,
 and that round owes nothing further. The shepherd holds the reviewer nudge
-until it ran ([shepherd.md](shepherd.md) → **Scope and brief**).
+until it ran ([shepherd.md](shepherd.md) → **Scope and brief**). The marker
+counts only in the newest history section at the live head: a round at new
+commits writes a new section and so clears it.
+
+Under `rereview_requires_commits: enabled` ([config.md](config.md)) the marker
+starts no guide round and holds no nudge: the nudge goes without the guide
+link, and the next round at new commits builds the guide when its triage is
+`needs-human`.
 
 **Steps** — after `meta.json`, before `post`; `compose-brief` prints them with
 this PR's paths, id and line:
@@ -123,4 +130,6 @@ it describes. This refresh is upkeep, not a review-content call.
   publishes it ungrouped.
 - Every review note on the page names its author; the page judges none.
 - A `needs-human` round without a guide left `<!-- guide-owed -->` for one
-  guide round, unless it was that guide round itself.
+  guide round, unless it was that guide round itself; under
+  `rereview_requires_commits: enabled` the marker starts no round and holds
+  no nudge.

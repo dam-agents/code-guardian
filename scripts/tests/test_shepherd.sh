@@ -155,6 +155,14 @@ run_preflight shepherd
 assert_jq '.nudges_due | length == 0' 'a nudge waits for the guide round its review owes'
 assert_jq '[.logs[] | select(test("waits for the guide"))] | length == 1' 'the wait is logged'
 
+new_case shepherd_guide_owed_commits_only
+shep_setup '- rereview_requires_commits: enabled'
+pr_json 1 "old PR" '[]' "$SHA1" | open_prs_fx
+triage_hist "${SHA1:0:7}" needs-human
+printf '<!-- guide-owed -->\n' >> "$WORK/reviews/pr-1.md"
+run_preflight shepherd
+assert_jq '(.nudges_due | length) == 1 and .nudges_due[0].guide == null' 'rereview_requires_commits: an owed guide holds no nudge'
+
 new_case shepherd_guide_missing_warns
 shep_setup
 pr_json 1 "old PR" '[]' "$SHA1" | open_prs_fx

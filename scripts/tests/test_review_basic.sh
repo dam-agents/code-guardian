@@ -206,6 +206,7 @@ add_row 1 "$SHA1" "$(iso_ago 3600)" APPROVE done
 fx_body_edited 1 "$(iso_ago 600)"
 run_preflight review
 assert_jq '(.reviews_due | length) == 0 and (.label_cleanups_due | length) == 1' 'no new commits: the trigger is cleared, no re-review'
+assert_jq '.logs | any(contains("no commits; rereview_requires_commits"))' 'the cleanup names the key as its reason'
 
 # --- rereview_requires_commits: a dismissed review is no reason → cleanup -----
 new_case rereview_requires_commits_dismissed

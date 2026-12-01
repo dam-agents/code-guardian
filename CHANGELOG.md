@@ -13,7 +13,14 @@ they are released history and stay as written.
 
 ## 15.3.0 — 2026-11-30
 
-**Upgrade:** Nothing — docs are re-read per run.
+**Upgrade:** Offer the operator two new off-by-default keys
+([docs/config.md](docs/config.md)), and write each to `work/CONFIG.md` only on
+their yes:
+1. `skip_human_reviewed: enabled` — no first review on a PR that a person
+   already reviewed; a re-review trigger still starts one.
+2. `rereview_requires_commits: enabled` — a second review only after new
+   commits: a trigger at the reviewed head after a description edit, a
+   dismissed review or an owed review guide is cleared instead.
 
 ## 15.2.3 — 2026-11-27
 
