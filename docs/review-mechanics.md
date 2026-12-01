@@ -21,7 +21,9 @@ single submission — from `body.md`, `findings.json` and `comments.json`
 
 `event` = the Verdict verbatim, except on a pull request the token's own login
 opened: there it is `COMMENT`, and the body names the verdict
-([github-access.md](github-access.md) → **Own pull request**). `commit_id` =
+([github-access.md](github-access.md) → **Own pull request**). Under
+`github_verdict: disabled`, `event` is always `COMMENT` and the body names no
+verdict ([config.md](config.md)). `commit_id` =
 the reviewed `headRefOid`, the server-side stale guard: GitHub 422s if HEAD
 moved, and `post` aborts.
 
@@ -40,7 +42,8 @@ _Review by [<bot_display_name>](https://<def_host>/<definition_repo>) · automat
 <!-- <review_marker> headRefOid=<full-sha> -->
 ```
 
-Emoji: ✅ APPROVE, ⚠️ COMMENT, ❌ REQUEST_CHANGES. The footer names the model
+Emoji: ✅ APPROVE, ⚠️ COMMENT, ❌ REQUEST_CHANGES. Under
+`github_verdict: disabled` the header has no `<verdict-emoji>`. The footer names the model
 (`post --model`, else `PI_MODEL` / `ANTHROPIC_MODEL`) and the harness
 (`scripts/lib/harness.sh`); an unknown part is left out. The trailing marker
 line is **mandatory** — it drives dedup — and uses the full 40-char SHA.

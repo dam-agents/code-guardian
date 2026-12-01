@@ -300,6 +300,24 @@ run_verify
 assert_out 'ok +config-skip_human_reviewed' 'skip_human_reviewed enabled is valid'
 assert_out 'ok +config-rereview_requires_commits' 'rereview_requires_commits enabled is valid'
 
+new_case github_verdict_values
+seed_home; seed_memory; seed_lessons
+verify_config '- github_verdict: disabled'
+run_verify
+assert_out 'ok +config-github_verdict' 'github_verdict disabled is valid'
+
+new_case github_verdict_with_rounds
+seed_home; seed_memory; seed_lessons
+verify_config '- github_verdict: disabled' '- approve_after_rounds: 2'
+run_verify
+assert_out 'warn config-github_verdict .*approve_after_rounds has no effect' 'a round limit under a disabled GitHub verdict warns'
+
+new_case github_verdict_with_auto_merge
+seed_home; seed_memory; seed_lessons
+verify_config '- github_verdict: disabled' '- auto_merge: enabled' '- auto_merge_label: cg-automerge'
+run_verify
+assert_out 'warn config-github_verdict .*auto_merge still merges' 'auto-merge under a disabled GitHub verdict warns'
+
 new_case approve_after_rounds_zero
 seed_home; seed_memory; seed_lessons
 verify_config '- approve_after_rounds: 0'
