@@ -81,7 +81,7 @@ Insert the block between `### Summary` and `### Findings`:
 
 ```
 ### Changes since last review
-Previous HEAD: <short-sha> (<timestamp>) — verdict <PREV_VERDICT>[ — unreachable, reviewed the whole PR]
+Previous HEAD: <short-sha> (<timestamp>)[ — verdict <PREV_VERDICT>][ — unreachable, reviewed the whole PR]
 
 - ✅ **Fixed:** <one-liner> (`file:line`)
 - 🔁 **Still present:** <one-liner> (`file:line`)
@@ -208,6 +208,9 @@ marker or its rapid marker, never a human's):
 gh api "repos/$REPO/pulls/<n>/reviews/<id>/dismissals" -X PUT -f event="DISMISS" \
   -f message="Superseded by $BOT_NAME review at <new-sha> — verdict is now <new-verdict>."
 ```
+
+Under `github_verdict: disabled` the message ends after `<new-sha>.` and names
+no verdict ([config.md](config.md)).
 
 It logs `PR #<n>: dismissed stale approval <id> (APPROVE → <new-verdict>)` per
 dismissal (`dismissed_approval`, the last id, in its outcome). A new `APPROVE`

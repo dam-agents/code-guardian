@@ -96,6 +96,16 @@ exception (`benchmark_judge`).
   ([finding-form.md](finding-form.md) → **The approval bar**). A round is one
   posted review of this agent on the PR; the urgent rapid pass is not a round.
   🔴 still blocks; auto-merge still needs no open 🟡 ([auto-merge.md](auto-merge.md)).
+- **`github_verdict`** — `enabled` | `disabled`. **Missing = `enabled`.**
+  Onboarding does not ask for it; the operator sets it in the direct session.
+  `disabled` posts every review as a plain GitHub `COMMENT` — never an approval
+  or a change request — with no verdict emoji, no `### Verdict` section, no
+  verdict note, no verdict in the progress signal, a re-review's `Previous HEAD`
+  line or a stale-approval dismissal message, and no approval sentence in a rapid
+  review; the verdict goes to the chat report only. The verdict itself,
+  the tracking row and auto-merge's check are unchanged
+  ([finding-form.md](finding-form.md) → **The approval bar**), so every
+  approval on GitHub comes from a person.
 - **`ci_triage`** — `enabled` | `disabled`. **Missing = `disabled`.** After a
   review posts, a failing check on the reviewed SHA gets one comment naming the
   probable cause and the smallest fix ([ci-triage.md](ci-triage.md)).

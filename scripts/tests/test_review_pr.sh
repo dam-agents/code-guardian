@@ -1129,6 +1129,22 @@ jq -e -s 'any(.[]; .event == "COMMENT" and (.body | contains("**Verdict: REQUEST
   || { printf 'FAIL %s: POST count %s\n' "$CASE" "$(grep -c 'reviews -X POST' "$SANDBOX/gh.log")"; FAILED=1; }
 assert_file_contains "$WORK/REVIEWS.md" "| 1 | $B1_SHA | .* | REQUEST_CHANGES | done |" 'the row keeps the verdict'
 
+# --- post: github_verdict disabled posts a plain COMMENT; the signature line stays
+setup post_verdict_private '- github_verdict: disabled'
+pr_fx open
+run_rp prepare 1
+printf '### Summary\nx\n' > "$SANDBOX/body.md"
+printf '[]' > "$SANDBOX/findings.json"
+printf '{"id":82,"html_url":"https://example.test/r/82","state":"COMMENTED"}' | fx "$(POST_SLUG)"
+CLAUDECODE=1 run_rp post 1 --verdict APPROVE --body "$SANDBOX/body.md" --findings "$SANDBOX/findings.json" --model claude-test-1
+assert_jq '.outcome == "posted" and .verdict == "APPROVE" and .event == "COMMENT"' 'the verdict stays, the event is a comment'
+jq -e -s 'any(.[]; .event == "COMMENT" and (.body | startswith("🛡️ **Code Guardian** — Code Review @")) and (.body | contains("Verdict") | not))' "$SANDBOX/gh.log.input" >/dev/null \
+  && printf 'ok   %s: the body shows no verdict\n' "$CASE" \
+  || { printf 'FAIL %s: payload %s\n' "$CASE" "$(cat "$SANDBOX/gh.log.input" 2>/dev/null)"; FAILED=1; }
+assert_file_contains "$WORK/reviews/pr-1.md" "<!-- cg:review headRefOid=$B1_SHA -->" 'the marker stays'
+assert_file_contains "$WORK/reviews/pr-1.md" 'automated code guardian' 'the signature line stays'
+assert_file_contains "$WORK/REVIEWS.md" "| 1 | $B1_SHA | .* | APPROVE | done |" 'the row keeps the verdict'
+
 # --- the same refusal without an identity cache: the one retry is a COMMENT -----
 # gh prints the refusal in the error body on stdout; stderr has the message only
 own_pr_422_fx() {
@@ -1765,6 +1781,35 @@ printf '{"id":79,"html_url":"https://example.test/r/79","state":"COMMENTED"}' | 
 run_rp post 1 --verdict COMMENT --body "$SANDBOX/body.md" --findings "$SANDBOX/findings.json"
 assert_jq '.outcome == "posted" and .dismissed_approval == 5' 'stale approval dismissed'
 assert_call 'reviews/5/dismissals -X PUT' 'dismissal call issued'
+
+# --- post: under github_verdict disabled, the dismissal message names no verdict --
+setup post_dismiss_private '- github_verdict: disabled'
+printf '# PR #1: alpha PR\n\n## Review at aaaaaaa — %s — APPROVE\n\nx\n' "$(iso_ago 7200)" > "$WORK/reviews/pr-1.md"
+add_row 1 "0000000000000000000000000000000000000000" "$(iso_ago 7200)" APPROVE awaiting_label
+pr_fx open '["cg-rereview"]'
+run_rp prepare 1
+printf '[{"id":5,"state":"APPROVED","user":{"login":"test-bot"},"body":"ok <!-- cg:review headRefOid=0000000000000000000000000000000000000000 -->"}]' | fx 'api repos/acme/widgets/pulls/1/reviews?per_page=100'
+printf '### Summary\nx\n' > "$SANDBOX/body.md"; printf '[]' > "$SANDBOX/findings.json"
+printf '{"id":79,"html_url":"https://example.test/r/79","state":"COMMENTED"}' | fx "$(POST_SLUG)"
+run_rp post 1 --verdict REQUEST_CHANGES --body "$SANDBOX/body.md" --findings "$SANDBOX/findings.json"
+assert_jq '.outcome == "posted" and .event == "COMMENT" and .dismissed_approval == 5' 'the stale approval is dismissed, the review is a comment'
+assert_call "reviews/5/dismissals -X PUT -f event=DISMISS -f message=Superseded by Code Guardian review at ${B1_SHA:0:7}\.$" 'the dismissal message ends after the SHA'
+grep -q 'verdict is now' "$SANDBOX/gh.log" \
+  && { printf 'FAIL %s: the dismissal message names the verdict\n' "$CASE"; FAILED=1; } \
+  || printf 'ok   %s: no verdict in the dismissal message\n' "$CASE"
+
+# --- compose-brief: under github_verdict disabled, no verdict in the re-review line --
+setup brief_verdict_private '- github_verdict: disabled'
+printf '# PR #1: alpha PR\n\n## Review at aaaaaaa — %s — COMMENT\n\nx\n' "$(iso_ago 7200)" > "$WORK/reviews/pr-1.md"
+add_row 1 "0000000000000000000000000000000000000000" "$(iso_ago 7200)" COMMENT awaiting_label
+pr_fx open '["cg-rereview"]'
+run_rp prepare 1
+run_rp compose-brief 1
+assert_out_contains 'Previous HEAD: 0000000' 'the re-review line is still pre-filled'
+assert_out_absent 'Previous HEAD: .*— verdict' 'the re-review line names no prior verdict'
+assert_out_absent '^### Verdict' 'the body template has no Verdict section'
+assert_out_contains 'The verdict stays off GitHub' 'the brief says where the verdict goes'
+run_rp abort 1 "reset"
 
 # --- a refused dismissal is a dismiss warn (monitor: approval_not_revoked) -------
 setup post_dismiss_fail
