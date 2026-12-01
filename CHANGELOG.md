@@ -11,6 +11,19 @@ Consumed by the version check ([docs/persistence.md](docs/persistence.md) →
 Entries below 2.4.2 predate this format and also carry a **Changed** block;
 they are released history and stay as written.
 
+## 15.4.0 — 2026-12-01
+
+**Upgrade:** Offer the operator two new off-by-default keys
+([docs/config.md](docs/config.md)), and write each to `work/CONFIG.md` only on
+their yes:
+1. `skip_human_reviewed: enabled` — no first review on a PR that a person
+   already reviewed; a re-review trigger still starts one.
+2. `rereview_requires_commits: enabled` — a second review only after new
+   commits: a trigger at the reviewed head after a description edit, a
+   dismissed review or an owed review guide is cleared instead. A
+   `guide_label` that no round saw yet still starts a guide round at that
+   head.
+
 ## 15.3.0 — 2026-11-30
 
 **Upgrade:** Nothing to run. The new optional key `github_verdict` is

@@ -555,6 +555,10 @@ own_review() { # <pr-number> <review-id>
 REREVIEW_LABEL="$(cfg rereview_label)"; REREVIEW_LABEL="${REREVIEW_LABEL:-code-guardian:rereview}"
 REREVIEW_DELTA_LABEL="$(cfg rereview_delta_label)"   # empty/missing = no delta label
 URGENT_LABEL="$(cfg urgent_label)"   # empty/missing = urgent handling off
+# skip_human_reviewed: enabled = no first review on a PR a person already reviewed (docs/config.md)
+SKIP_HUMAN_REVIEWED="$(cfg skip_human_reviewed)"; [ "$SKIP_HUMAN_REVIEWED" = enabled ] || SKIP_HUMAN_REVIEWED=disabled
+# rereview_requires_commits: enabled = no second review at a reviewed SHA (docs/config.md)
+REREVIEW_REQUIRES_COMMITS="$(cfg rereview_requires_commits)"; [ "$REREVIEW_REQUIRES_COMMITS" = enabled ] || REREVIEW_REQUIRES_COMMITS=disabled
 GUIDE_LABEL="$(cfg guide_label)"   # empty/missing = the review guide follows the triage alone
 SLACK="$(cfg slack_notifications)"
 ESCALATION_OWNER="$(cfg escalation_owner)"
@@ -643,7 +647,7 @@ CONFIG_JSON="$(jq -nc --arg repo "$REPO" --arg host "$REPO_HOST" --arg bot "$BOT
   --arg ll "$(cfg log_level)" --arg def "$(cfg definition_repo)" --arg db "$DEFINITION_BRANCH" --arg pp "$PROJECT_PROFILE" \
   --arg wr "$WORK_REPO" --arg ss "$(cfg shepherd_scope)" --arg hp "$(cfg human_review_paths | tr -d '`')" \
   --arg am "$(cfg auto_merge)" --arg aml "$(cfg auto_merge_label)" --arg amx "$(cfg auto_merge_max_lines)" --arg amm "$(cfg auto_merge_method)" \
-  --arg af "$(cfg agent_fixes)" --arg afl "$(cfg agent_fix_label)" --arg aar "$(cfg approve_after_rounds)" \
+  --arg af "$(cfg agent_fixes)" --arg afl "$(cfg agent_fix_label)" --arg aar "$(cfg approve_after_rounds)" --arg shr "$SKIP_HUMAN_REVIEWED" --arg rrc "$REREVIEW_REQUIRES_COMMITS" \
   --arg ghv "$(cfg github_verdict)" \
   --arg bench "$(cfg benchmark)" --arg bj "$(cfg benchmark_judge)" --arg br "$(cfg benchmark_report)" \
   --arg brm "$(cfg benchmark_reference_model)" --arg bmp "$(cfg benchmark_max_parallel)" --arg bdr "$(cfg benchmark_decision_rule)" \
@@ -662,6 +666,7 @@ CONFIG_JSON="$(jq -nc --arg repo "$REPO" --arg host "$REPO_HOST" --arg bot "$BOT
    session_awareness:(if $sa=="disabled" then "disabled" else "enabled" end),
    mention_replies:(if $mr=="" then "enabled" else $mr end),
    mention_authors:(if $ma=="anyone" then "anyone" else "collaborators" end),
+   skip_human_reviewed:$shr, rereview_requires_commits:$rrc,
    guide_label:(if $gl=="" then null else $gl end),
    approve_after_rounds:(if ($aar|test("^[1-9][0-9]*$")) then ($aar|tonumber) else null end),
    github_verdict:(if $ghv=="disabled" then "disabled" else "enabled" end),
@@ -980,6 +985,25 @@ remote_reviewed_any() { # number
         | last // empty | if . == "" or . == null then empty else "\(.sha)\t\(.ts)" end' 2>/dev/null
 }
 
+# human_reviewed <number> <author> → the login of a person whose submitted
+# review on the PR carries no marker of this agent, empty when there is none,
+# `__api_error__` when the list does not load. Bots and the PR author are not
+# reviewers here; a review of bot_login without the marker is a person's
+# (a user bot_login can be a person's own account).
+human_reviewed() {
+  local body
+  if [ "$(head -1 "$REVIEWS_BODY" 2>/dev/null)" = "pr=$1" ]; then
+    body="$(tail -n +2 "$REVIEWS_BODY")"
+  else
+    body="$(gh_get_all "repos/$REPO/pulls/$1/reviews?per_page=100")" || { printf '__api_error__'; return 0; }
+  fi
+  printf '%s' "$body" | jq -r --arg m "<!-- $REVIEW_MARKER" --arg a "$2" '
+        [.[] | select((.state // "") | test("^(APPROVED|CHANGES_REQUESTED|COMMENTED)$"))
+             | select((.user.type // "") != "Bot" and (.user.login // "") != $a and (.user.login // "") != "")
+             | select((.body // "") | contains($m) | not)
+             | .user.login] | first // empty' 2>/dev/null
+}
+
 # Prune state checks, batched: one GraphQL call per 50 rows instead of one REST
 # call per row. Still verified per PR — each alias names one PR by number. Every
 # PR the batch leaves unanswered (a failed call, a null alias) is absent from the
@@ -1278,9 +1302,12 @@ if [ "$MODE" = "review" ]; then
       [ "$draft" != true ] && [ "$row_status" != "in_progress" ] && [ -n "$GUIDE_LABEL" ] \
         && printf '%s' "$labels" | tr ',' '\n' | grep -qxF "$GUIDE_LABEL" \
         && ! guide_label_seen "$WORK/reviews/pr-$n.md" && has_guide=1
-      # a `needs-human` review of this head that published no guide owes one
+      # a `needs-human` review of this head that published no guide owes one;
+      # rereview_requires_commits: enabled posts no second review at one head
+      # for it (an unseen guide_label above still starts a guide round)
       has_owed=0
-      [ "$draft" != true ] && [ "$row_status" = "done" ] && [ "$row_sha" = "$sha" ] \
+      [ "$REREVIEW_REQUIRES_COMMITS" = disabled ] \
+        && [ "$draft" != true ] && [ "$row_status" = "done" ] && [ "$row_sha" = "$sha" ] \
         && guide_owed "$WORK/reviews/pr-$n.md" && has_owed=1
 
       if [ "$row_status" = "in_progress" ]; then
@@ -1327,12 +1354,12 @@ if [ "$MODE" = "review" ]; then
              || printf '%s' "$same_sha" | jq -e 'has("errors")' >/dev/null 2>&1; then
             # could not look: no review and no cleanup, the next run asks again
             log "PR #$n: $trig present at reviewed ${row_sha:0:7}, but its reviews and description were unreadable — retry next run"
-          elif [ -n "$REVIEW_MARKER" ] && [ "$dismissed" = "DISMISSED" ]; then
+          elif [ "$REREVIEW_REQUIRES_COMMITS" = disabled ] && [ -n "$REVIEW_MARKER" ] && [ "$dismissed" = "DISMISSED" ]; then
             add_review "$n" "$sha" "$ref" "$title" "$author" "re-review" false "$prior" "$URG" false \
               "$([ "$has_label" -eq 1 ] && echo true || echo false)" false \
               "$([ "$has_guide" -eq 1 ] && echo true || echo false)" true
             log "PR #$n: $trig present, no new commits since ${row_sha:0:7} but its review there was dismissed — re-review due"
-          elif [ -n "$body_edited" ] && [ "$(iso2epoch "$body_edited")" -gt "$(iso2epoch "$row_ts")" ]; then
+          elif [ "$REREVIEW_REQUIRES_COMMITS" = disabled ] && [ -n "$body_edited" ] && [ "$(iso2epoch "$body_edited")" -gt "$(iso2epoch "$row_ts")" ]; then
             add_review "$n" "$sha" "$ref" "$title" "$author" "re-review" false "$prior" "$URG" false \
               "$([ "$has_label" -eq 1 ] && echo true || echo false)" true \
               "$([ "$has_guide" -eq 1 ] && echo true || echo false)"
@@ -1349,7 +1376,7 @@ if [ "$MODE" = "review" ]; then
               --argjson d "$([ "$has_delta" -eq 1 ] && echo true || echo false)" \
               --arg sha "$sha" --argjson rp "$REPLY_DUE" \
               '{number:$n, sha:$sha, label:$l, request:$r, delta_label:$d, reply:$rp}')" '. + [$e]')"
-            log "PR #$n: $trig present but nothing new since ${row_sha:0:7} (no commits, no description edit) — trigger cleanup due"
+            log "PR #$n: $trig present but nothing new since ${row_sha:0:7} ($([ "$REREVIEW_REQUIRES_COMMITS" = enabled ] && printf 'no commits; rereview_requires_commits' || printf 'no commits, the description unchanged, the review not dismissed')) — trigger cleanup due"
           fi
         elif [ "$has_guide" -eq 1 ] && [ "$row_status" = "done" ]; then
           add_review "$n" "$sha" "$ref" "$title" "$author" "re-review" false "$prior" "$URG" false false false true
@@ -1417,7 +1444,18 @@ if [ "$MODE" = "review" ]; then
             log "PR #$n: reviewed on GitHub at ${asha:0:7} (no local row), new commits with no re-review trigger — self-heal to awaiting_label due"
           fi
         else
-          add_review "$n" "$sha" "$ref" "$title" "$author" "first" false null "$URG" false true
+          hr=""
+          if [ "$SKIP_HUMAN_REVIEWED" = enabled ] && [ "$triggered" -eq 0 ]; then
+            if [ "$API_ERRS" -ge 2 ]; then hr="__api_error__"; else hr="$(human_reviewed "$n" "$author")"; fi
+          fi
+          if [ "$hr" = "__api_error__" ]; then
+            API_ERRS=$((API_ERRS+1))
+            log_warn "PR #$n: review list unavailable (API errors) — first-review decision deferred to the next heartbeat"
+          elif [ -n "$hr" ]; then
+            log "PR #$n: $hr already reviewed it — first review skipped (skip_human_reviewed); a re-review trigger requests one"
+          else
+            add_review "$n" "$sha" "$ref" "$title" "$author" "first" false null "$URG" false true
+          fi
         fi
       fi
     fi
@@ -2151,10 +2189,12 @@ if [ "$MODE" = "shepherd" ]; then
       fi
     fi
     # a reviewer-directed nudge links the review guide; one that a guide round
-    # still owes waits for that round (docs/shepherd.md → Scope and brief)
+    # still owes waits for that round — under rereview_requires_commits:
+    # enabled no such round comes, so it goes now (docs/shepherd.md → Scope and brief)
     guide=""
     if [ "$due" -eq 1 ] && [ "$nudge_class" = "awaiting_review" ] && [ "$dirty" = "false" ]; then
-      if last_review_section "$n" "$head_sha" | grep -qxF '<!-- guide-owed -->'; then
+      if [ "$REREVIEW_REQUIRES_COMMITS" = disabled ] \
+         && last_review_section "$n" "$head_sha" | grep -qxF '<!-- guide-owed -->'; then
         due=0; new_status="${status:-watching}"; next_level="$level"
         log "PR #$n: guide round due — the reviewer nudge waits for the guide"
       else

@@ -285,7 +285,9 @@ very last action.
   `rereview_trigger` enables it, a configured `guide_label` no review round saw
   yet, or a review of the current head that owes its guide
   ([artifact.md](artifact.md) → **Review guide**). New commits or a
-  description edit alone never trigger one; any trigger answers; the served
+  description edit alone never trigger one; any trigger answers, except that
+  under `rereview_requires_commits: enabled` a trigger at the reviewed head
+  answers only a `guide_label` no round saw yet ([config.md](config.md)); the served
   triggers are cleared after every posted review — the `guide_label` stays,
   recorded as served by the history marker `<!-- guide-label-seen -->`; and
   untriggered new commits get the one-time `awaiting_label` flip.

@@ -20,7 +20,10 @@ The trigger sets the scope:
 
 **Same-SHA re-review** — `description_changed: true` or `review_dismissed:
 true`: an edited body, or a dismissal of your review at this SHA, answers the
-trigger at the reviewed diff and SHA. `post` reads the earlier
+trigger at the reviewed diff and SHA — unless `rereview_requires_commits` is
+`enabled`, where both are a trigger cleanup instead
+([review-bookkeeping.md](review-bookkeeping.md) → **Label bookkeeping**).
+`post` reads the earlier
 marker at this SHA as the prior being superseded, and an abort restores the
 `done` row. Re-read the body and the threads ([review.md](review.md) → **PR
 context**) and redo the review against them: a removed justification no
@@ -33,7 +36,9 @@ line.
 
 **Guide round** (`guide_requested: true`): the `guide_label` is on the PR and
 no round saw it yet, or the review of this head owes its guide
-([artifact.md](artifact.md) → **Review guide**). Delta scope. With no new
+([artifact.md](artifact.md) → **Review guide**; under
+`rereview_requires_commits: enabled` an owed guide starts no round). Delta
+scope. With no new
 commits, write `guide requested, no new commits` on the `Previous HEAD` line
 (the same SHA), carry the prior findings as `still`, and publish the guide;
 with new commits it is a delta re-review that also publishes the guide.

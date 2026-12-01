@@ -2672,8 +2672,9 @@ cmd_post() {
          || [ "$(ctx_get '.guide_seen // false')" = true ]; } \
     && printf '<!-- guide-label-seen -->\n' >> "$WORK/reviews/pr-$N.md"
   # a `needs-human` round with a guide skill that published or linked no guide
-  # owes it: preflight gives the PR one guide round at this head. That round
-  # owes nothing further (docs/artifact.md → Review guide).
+  # owes it: preflight gives the PR one guide round at this head, none under
+  # rereview_requires_commits: enabled. That round owes nothing further
+  # (docs/artifact.md → Review guide).
   [ "$(ctx_get '.guide_owed // false')" = true ] || [ "$(ctx_get '.draft // false')" = true ] \
     || [ "$(printf '%s' "$mj" | jq -r '.triage.class // ""' 2>/dev/null)" != needs-human ] \
     || ! jq -e 'any(.[]; (.kind // "review") == "guide")' "$CTX/skills.json" >/dev/null 2>&1 \

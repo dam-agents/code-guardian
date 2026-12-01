@@ -293,6 +293,13 @@ run_verify
 assert_out 'ok +config-approve_after_rounds' 'a positive round limit is valid'
 assert_not_out "warn config-keys .*'approve_after_rounds'" 'the round limit is a known key'
 
+new_case review_gate_values
+seed_home; seed_memory; seed_lessons
+verify_config '- skip_human_reviewed: enabled' '- rereview_requires_commits: enabled'
+run_verify
+assert_out 'ok +config-skip_human_reviewed' 'skip_human_reviewed enabled is valid'
+assert_out 'ok +config-rereview_requires_commits' 'rereview_requires_commits enabled is valid'
+
 new_case github_verdict_values
 seed_home; seed_memory; seed_lessons
 verify_config '- github_verdict: disabled'

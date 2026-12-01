@@ -13,20 +13,34 @@ never fatal — preflight re-emits the entry.
   remote body's verdict when you have it). Log `PR #<n>: self-healed
   REVIEWS.md from remote marker (<status>)`.
 - **Same-SHA trigger cleanup** `{number, sha, label, request, delta_label,
-  reply}` → a trigger on a PR whose live HEAD is reviewed, whose review there
-  stands, and whose description is unchanged since. Clear what the entry
-  flags — `label: true` → `$REREVIEW_LABEL`, `delta_label: true` →
-  `$REREVIEW_DELTA_LABEL`, `request: true` → your pending review request
-  (**Trigger removal**) — and log `PR #<n>: re-review trigger present but
-  nothing new since <short-sha> — cleared (<the cleared triggers, joined by
-  " + ">), no re-review`. `reply: true` → post one PR comment first:
-  `No new review: the review at <short-sha> stands, with no new commit and
-  no description edit since. To get a new review, push a commit, edit the
-  description, or dismiss the review and add the label again.` — then append
-  `<!-- trigger-cleanup-reply: <sha> -->` to `reviews/pr-<n>.md`, which keeps
-  it to one reply per head. An edited description or a dismissed review
-  arrives as a `reviews_due` entry instead ([review-rereview.md](review-rereview.md)
-  → **Same-SHA re-review**).
+  reply}` → a trigger on a PR whose live HEAD is reviewed and has nothing new
+  to review: no new commit, and — unless `config.rereview_requires_commits`
+  is `enabled` — the review there stands and the description is unchanged
+  since; a `guide_label` that no round saw yet is a guide round instead, in
+  both modes. Clear what the entry flags — `label: true` → `$REREVIEW_LABEL`,
+  `delta_label: true` → `$REREVIEW_DELTA_LABEL`, `request: true` → your
+  pending review request (**Trigger removal**) — and log `PR #<n>: re-review
+  trigger present but nothing new since <short-sha> — cleared (<the cleared
+  triggers, joined by " + ">), no re-review`. `reply: true` → post one PR
+  comment first, then append `<!-- trigger-cleanup-reply: <sha> -->` to
+  `reviews/pr-<n>.md`, which keeps it to one reply per head. The comment
+  follows `config.rereview_requires_commits`:
+  - `disabled` → `No new review: the review at <short-sha> stands, and no
+    commit, description edit or dismissal came after it. To get a new review,
+    push a commit, edit the description, or dismiss the review and add the
+    label again.`
+  - `enabled` → `No new review: no commit came after the review at
+    <short-sha>, and this repository re-reviews only after new commits. To get
+    a new review, push a commit.`
+
+  When `config.guide_label` is set and `reviews/pr-<n>.md` has no
+  `<!-- guide-label-seen -->` marker, both variants end with `To get only
+  the review guide at this commit, add the <guide_label> label.`
+
+  Under `disabled`, an edited description or a dismissed review arrives as a
+  `reviews_due` entry instead ([review-rereview.md](review-rereview.md) →
+  **Same-SHA re-review**); under `enabled` it is this cleanup too
+  ([config.md](config.md)).
 
 ## Pruning (`prunes_due`)
 

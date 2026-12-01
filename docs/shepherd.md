@@ -48,7 +48,9 @@ Every reviewer-directed entry also carries `guide` — `{url, sha}` of the
 PR's recorded review guide, else `null`. A review of the current head that
 owes its guide ([artifact.md](artifact.md) → **Review guide**) holds the nudge
 until the guide round ran; a guide that still fails leaves `guide` `null`
-(the nudge goes without the link, preflight logs a warning).
+(the nudge goes without the link, preflight logs a warning). Under
+`rereview_requires_commits: enabled` no guide round comes at that head, so
+the owed guide holds nothing: the nudge goes at once, with `guide` `null`.
 
 ## Target selection (`needs_target_selection: true`)
 
