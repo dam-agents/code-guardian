@@ -47,7 +47,7 @@ orientation and skills, optimized for delivery speed.
 
    No criticals → the section body is `_None found at rapid-review depth._`,
    and the quote adds `This approval covers critical checks only. The full
-   review can cancel it.` — except under `review_verdict: private`, where the
+   review can cancel it.` — except under `github_verdict: disabled`, where the
    quote names no approval ([config.md](config.md)).
 3. `review-pr.sh rapid <n> --verdict <V> --body <ctx>/rapid.md`. It dedups on
    the **rapid marker** `<!-- <review_marker>:rapid headRefOid=<full-sha> -->`

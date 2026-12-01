@@ -209,7 +209,7 @@ gh api "repos/$REPO/pulls/<n>/reviews/<id>/dismissals" -X PUT -f event="DISMISS"
   -f message="Superseded by $BOT_NAME review at <new-sha> — verdict is now <new-verdict>."
 ```
 
-Under `review_verdict: private` the message ends after `<new-sha>.` and names
+Under `github_verdict: disabled` the message ends after `<new-sha>.` and names
 no verdict ([config.md](config.md)).
 
 It logs `PR #<n>: dismissed stale approval <id> (APPROVE → <new-verdict>)` per

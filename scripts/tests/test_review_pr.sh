@@ -1129,8 +1129,8 @@ jq -e -s 'any(.[]; .event == "COMMENT" and (.body | contains("**Verdict: REQUEST
   || { printf 'FAIL %s: POST count %s\n' "$CASE" "$(grep -c 'reviews -X POST' "$SANDBOX/gh.log")"; FAILED=1; }
 assert_file_contains "$WORK/REVIEWS.md" "| 1 | $B1_SHA | .* | REQUEST_CHANGES | done |" 'the row keeps the verdict'
 
-# --- post: review_verdict private posts a plain COMMENT; review_footer disabled drops the signature
-setup post_verdict_private '- review_verdict: private' '- review_footer: disabled'
+# --- post: github_verdict disabled posts a plain COMMENT; the signature line stays
+setup post_verdict_private '- github_verdict: disabled'
 pr_fx open
 run_rp prepare 1
 printf '### Summary\nx\n' > "$SANDBOX/body.md"
@@ -1141,10 +1141,8 @@ assert_jq '.outcome == "posted" and .verdict == "APPROVE" and .event == "COMMENT
 jq -e -s 'any(.[]; .event == "COMMENT" and (.body | startswith("🛡️ **Code Guardian** — Code Review @")) and (.body | contains("Verdict") | not))' "$SANDBOX/gh.log.input" >/dev/null \
   && printf 'ok   %s: the body shows no verdict\n' "$CASE" \
   || { printf 'FAIL %s: payload %s\n' "$CASE" "$(cat "$SANDBOX/gh.log.input" 2>/dev/null)"; FAILED=1; }
-assert_file_contains "$WORK/reviews/pr-1.md" "<!-- cg:review headRefOid=$B1_SHA -->" 'the marker stays without the footer'
-grep -q 'automated code guardian' "$WORK/reviews/pr-1.md" \
-  && { printf 'FAIL %s: the footer reached the posted body\n' "$CASE"; FAILED=1; } \
-  || printf 'ok   %s: no signature line under review_footer: disabled\n' "$CASE"
+assert_file_contains "$WORK/reviews/pr-1.md" "<!-- cg:review headRefOid=$B1_SHA -->" 'the marker stays'
+assert_file_contains "$WORK/reviews/pr-1.md" 'automated code guardian' 'the signature line stays'
 assert_file_contains "$WORK/REVIEWS.md" "| 1 | $B1_SHA | .* | APPROVE | done |" 'the row keeps the verdict'
 
 # --- the same refusal without an identity cache: the one retry is a COMMENT -----
@@ -1784,8 +1782,8 @@ run_rp post 1 --verdict COMMENT --body "$SANDBOX/body.md" --findings "$SANDBOX/f
 assert_jq '.outcome == "posted" and .dismissed_approval == 5' 'stale approval dismissed'
 assert_call 'reviews/5/dismissals -X PUT' 'dismissal call issued'
 
-# --- post: under review_verdict private, the dismissal message names no verdict --
-setup post_dismiss_private '- review_verdict: private'
+# --- post: under github_verdict disabled, the dismissal message names no verdict --
+setup post_dismiss_private '- github_verdict: disabled'
 printf '# PR #1: alpha PR\n\n## Review at aaaaaaa — %s — APPROVE\n\nx\n' "$(iso_ago 7200)" > "$WORK/reviews/pr-1.md"
 add_row 1 "0000000000000000000000000000000000000000" "$(iso_ago 7200)" APPROVE awaiting_label
 pr_fx open '["cg-rereview"]'
@@ -1800,8 +1798,8 @@ grep -q 'verdict is now' "$SANDBOX/gh.log" \
   && { printf 'FAIL %s: the dismissal message names the verdict\n' "$CASE"; FAILED=1; } \
   || printf 'ok   %s: no verdict in the dismissal message\n' "$CASE"
 
-# --- compose-brief: under review_verdict private, no verdict in the re-review line --
-setup brief_verdict_private '- review_verdict: private'
+# --- compose-brief: under github_verdict disabled, no verdict in the re-review line --
+setup brief_verdict_private '- github_verdict: disabled'
 printf '# PR #1: alpha PR\n\n## Review at aaaaaaa — %s — COMMENT\n\nx\n' "$(iso_ago 7200)" > "$WORK/reviews/pr-1.md"
 add_row 1 "0000000000000000000000000000000000000000" "$(iso_ago 7200)" COMMENT awaiting_label
 pr_fx open '["cg-rereview"]'
@@ -1810,7 +1808,7 @@ run_rp compose-brief 1
 assert_out_contains 'Previous HEAD: 0000000' 'the re-review line is still pre-filled'
 assert_out_absent 'Previous HEAD: .*— verdict' 'the re-review line names no prior verdict'
 assert_out_absent '^### Verdict' 'the body template has no Verdict section'
-assert_out_contains 'The verdict is private' 'the brief says where the verdict goes'
+assert_out_contains 'The verdict stays off GitHub' 'the brief says where the verdict goes'
 run_rp abort 1 "reset"
 
 # --- a refused dismissal is a dismiss warn (monitor: approval_not_revoked) -------

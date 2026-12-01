@@ -42,8 +42,7 @@ _Review by [<bot_display_name>](https://<def_host>/<definition_repo>) · automat
 
 Emoji: ✅ APPROVE, ⚠️ COMMENT, ❌ REQUEST_CHANGES. The footer names the model
 (`post --model`, else `PI_MODEL` / `ANTHROPIC_MODEL`) and the harness
-(`scripts/lib/harness.sh`); an unknown part is left out, and
-`review_footer: disabled` leaves the whole `---` and footer line out. The trailing marker
+(`scripts/lib/harness.sh`); an unknown part is left out. The trailing marker
 line is **mandatory** — it drives dedup — and uses the full 40-char SHA.
 
 **`findings-json`** — the machine-readable copy of `### Findings`, in every

@@ -59,7 +59,7 @@ findings and every skill section together. With
 `approve_after_rounds` set ([config.md](config.md)), from that review round of
 the PR on: no 🔴 → `APPROVE`. The open 🟡 stay listed with their **Fix:**, and
 the verdict sentence names the round limit; `compose-brief` names the round,
-and `post` warns on another verdict. Under `review_verdict: private`, the verdict goes
+and `post` warns on another verdict. Under `github_verdict: disabled`, the verdict goes
 to the chat only and `post` sends every review as a GitHub `COMMENT`
 ([config.md](config.md)).
 

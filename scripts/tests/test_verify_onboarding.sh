@@ -293,24 +293,23 @@ run_verify
 assert_out 'ok +config-approve_after_rounds' 'a positive round limit is valid'
 assert_not_out "warn config-keys .*'approve_after_rounds'" 'the round limit is a known key'
 
-new_case review_verdict_footer_values
+new_case github_verdict_values
 seed_home; seed_memory; seed_lessons
-verify_config '- review_verdict: private' '- review_footer: disabled'
+verify_config '- github_verdict: disabled'
 run_verify
-assert_out 'ok +config-review_verdict' 'review_verdict private is valid'
-assert_out 'ok +config-review_footer' 'review_footer disabled is valid'
+assert_out 'ok +config-github_verdict' 'github_verdict disabled is valid'
 
-new_case review_verdict_with_rounds
+new_case github_verdict_with_rounds
 seed_home; seed_memory; seed_lessons
-verify_config '- review_verdict: private' '- approve_after_rounds: 2'
+verify_config '- github_verdict: disabled' '- approve_after_rounds: 2'
 run_verify
-assert_out 'warn config-review_verdict .*approve_after_rounds has no effect' 'a round limit under a private verdict warns'
+assert_out 'warn config-github_verdict .*approve_after_rounds has no effect' 'a round limit under a disabled GitHub verdict warns'
 
-new_case review_verdict_with_auto_merge
+new_case github_verdict_with_auto_merge
 seed_home; seed_memory; seed_lessons
-verify_config '- review_verdict: private' '- auto_merge: enabled' '- auto_merge_label: cg-automerge'
+verify_config '- github_verdict: disabled' '- auto_merge: enabled' '- auto_merge_label: cg-automerge'
 run_verify
-assert_out 'warn config-review_verdict .*auto_merge still merges' 'auto-merge under a private verdict warns'
+assert_out 'warn config-github_verdict .*auto_merge still merges' 'auto-merge under a disabled GitHub verdict warns'
 
 new_case approve_after_rounds_zero
 seed_home; seed_memory; seed_lessons

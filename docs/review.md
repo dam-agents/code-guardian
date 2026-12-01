@@ -365,7 +365,7 @@ _Limits: <what this review could not read>._
 ```
 
 One format for every channel (chat UI, GitHub body, history file), except
-under `review_verdict: private`: the GitHub body has no `### Verdict`, and the
+under `github_verdict: disabled`: the GitHub body has no `### Verdict`, and the
 chat report gives the verdict ([config.md](config.md)).
 `### Findings` is the complete list on first reviews and **never repeats
 inline text**: an inline-carried finding is one line — severity + short label

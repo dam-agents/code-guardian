@@ -13,10 +13,10 @@ they are released history and stay as written.
 
 ## 15.3.0 — 2026-11-30
 
-**Upgrade:** Nothing to run. The new optional keys are off until the operator
-sets them (docs/config.md): `review_verdict: private` posts every review as a
-plain COMMENT and gives the verdict in the chat only; `review_footer: disabled`
-leaves the signature line out. Tell the operator.
+**Upgrade:** Nothing to run. The new optional key `github_verdict` is
+`enabled` until the operator sets it (docs/config.md); onboarding does not ask
+for it. `github_verdict: disabled` posts every review as a plain COMMENT and
+gives the verdict in the chat only. Tell the operator.
 
 ## 15.2.3 — 2026-11-27
 
