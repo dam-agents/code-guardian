@@ -21,13 +21,16 @@ they are released history and stay as written.
    `public` | `restricted` (named people, `<key>_viewers`) | `private` |
    `off`, with what each means
    ([docs/artifact.md](docs/artifact.md) → **Visibility**), and the new key
-   `review_guide` (missing = `public`, today's behavior). Read the target
-   repository's visibility; when it is **private or internal** and any of
-   these pages is public (a missing `review_guide` included), say so first, in
-   bold, with that section's warning, and offer `restricted` or `private` for
-   each. Write a
-   value only on the operator's answer, then apply it to the kept pages
-   ([docs/config.md](docs/config.md) → **Changing a value**).
+   `review_guide`. A missing `review_guide`, `audit_trend`, `survey_report`
+   or `benchmark_report` is `public` only for a public repository; for a
+   private, internal or unread one it is now `private`. Read the target
+   repository's visibility; when it is **private or internal**, say first, in
+   bold, with that section's warning, which pages this makes private and
+   which stay public by an explicit value, and offer `restricted` or
+   `private` for each public one. Write a value only on the operator's
+   answer, then apply every key to the kept pages, the ones that now read
+   `private` included ([docs/config.md](docs/config.md) → **Changing a
+   value**).
 3. `work/desk/artifact.id` exists → publish a revision of
    `scripts/desk/page.html` at that id ([docs/desk.md](docs/desk.md) →
    **Publish**, step 3).

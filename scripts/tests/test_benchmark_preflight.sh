@@ -138,7 +138,10 @@ base_config '- benchmark: enabled'
 seed_full_set
 run_preflight benchmark
 assert_jq '.benchmark_due.judge == "off"' 'judge defaults to off'
-assert_jq '.benchmark_due.report == "public"' 'report defaults to public'
+assert_jq '.benchmark_due.report == "private"' 'report defaults to private before the repository visibility is read'
+printf '{"repo":"x","visibility":"public"}\n' > "$WORK/repo.json"
+run_preflight benchmark
+assert_jq '.benchmark_due.report == "public"' 'and to public for a public repository'
 
 new_case benchmark_legacy_report_value
 base_config '- benchmark: enabled' '- benchmark_report: gist,dam'

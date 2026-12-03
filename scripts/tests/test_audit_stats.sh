@@ -1452,9 +1452,10 @@ done
 
 # --- artifact visibility (docs/artifact.md → Visibility) --------------------------
 # a public page of a private repository warns; restricted, private and off pass
-for v in private_default private_closed public; do
+for v in private_default private_public private_closed public; do
   new_case "audit_artifact_visibility_$v"
   case "$v" in
+    (private_public) base_config '- review_guide: public' '- survey_report: dam';;
     (private_closed) base_config '- review_guide: restricted' '- audit_trend: private' '- survey_report: off' '- benchmark_report: off';;
     (*) base_config;;
   esac
@@ -1462,7 +1463,10 @@ for v in private_default private_closed public; do
   printf '{"visibility":"%s"}' "$([ "$v" = public ] && echo public || echo private)" | fx "api --hostname github.com repos/$TEST_REPO"
   run_preflight audit
   case "$v" in
-    (private_default) assert_jq '.checks[] | select(.id == "artifact_visibility") | .status == "warn" and (.detail | contains("PRIVATE") and contains("review_guide, audit_trend, survey_report, benchmark_report"))' 'a private repository with public pages warns and names them';;
+    (private_default) assert_jq '.checks[] | select(.id == "artifact_visibility") | .status == "ok"' 'a private repository with no publish keys: every page is private'
+      [ "$(jq -r .visibility "$WORK/repo.json" 2>/dev/null)" = private ] && printf 'ok   %s: the visibility is kept in work/repo.json\n' "$CASE" \
+        || { printf 'FAIL %s: work/repo.json: %s\n' "$CASE" "$(cat "$WORK/repo.json" 2>/dev/null)"; FAILED=1; };;
+    (private_public) assert_jq '.checks[] | select(.id == "artifact_visibility") | .status == "warn" and (.detail | contains("PRIVATE") and contains("review_guide, survey_report"))' 'a private repository with explicit public pages warns and names them';;
     (private_closed) assert_jq '.checks[] | select(.id == "artifact_visibility") | .status == "ok"' 'restricted, private and off pages pass';;
     (public) assert_jq '.checks[] | select(.id == "artifact_visibility") | .status == "ok"' 'a public repository passes';;
   esac

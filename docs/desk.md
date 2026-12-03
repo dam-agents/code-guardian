@@ -64,7 +64,7 @@ session), `E-<n>` an escaped defect, `I-<n>` an incident.
 | Learnings | every rule line of `MEMORY.md`, `memory/<topic>.md` and `LESSONS.md` (`L-<n>`), its tag, and the `memory/archive/` entry its `→ archive/<file>` names |
 | A finding's answers and escapes | the PR-local overrides and learned rules that name its file or PR; the `ESCAPES.jsonl` rows of its PR and file, with the report from `memory/archive/escapes.md` |
 | Overview → next runs | `health/schedules.json` |
-| Settings | the `CONFIG.md` keys of `settings.mjs`; `desk/repo.json`, the target repository's visibility, which the review pass of `preflight.sh` writes once a day |
+| Settings | the `CONFIG.md` keys of `settings.mjs`; `repo.json`, the target repository's visibility, which `preflight.sh` writes once an hour |
 | Charts | `audit/weeks/*.json`, `ESCAPES.jsonl`, the `tokens` events |
 
 A finding's state: **Open** (the newest round names it, the PR is open), **Fixed** (its last round

@@ -13,7 +13,7 @@ if (!W) { console.error('usage: seed.mjs <work dir>'); process.exit(2); }
 rmSync(W, { recursive: true, force: true });
 for (const d of ['reviews/pr-artifacts', 'logs', 'health', 'audit/weeks', 'survey', 'benchmark', 'desk', 'memory/archive']) mkdirSync(join(W, d), { recursive: true });
 // a private target repository: the Settings show their warning at a public page (docs/artifact.md → Visibility)
-writeFileSync(join(W, 'desk', 'repo.json'), JSON.stringify({ at: new Date().toISOString(), repo: 'acme/widgets', visibility: 'private' }));
+writeFileSync(join(W, 'repo.json'), JSON.stringify({ at: new Date().toISOString(), repo: 'acme/widgets', visibility: 'private' }));
 
 let seed = 11;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);

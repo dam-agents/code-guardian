@@ -131,7 +131,11 @@ Every page this agent publishes to the DAM Artifact Library has one key in
 `work/CONFIG.md` ([config.md](config.md)): `review_guide`, `audit_trend`,
 `survey_report`, `benchmark_report`, `health_dashboard`, `agent_manifest`.
 Each takes `public` | `restricted` | `private` | `off`; `dam` is the earlier
-name of `public`, and any other value reads as `off`. A `restricted` page's
+name of `public`, and any other value reads as `off`. A missing key is
+`public` only for a public repository; for a private, internal or unread one
+it is `private`, by the visibility `preflight.sh` reads once an hour into
+`work/repo.json` (none read yet = not public). `health_dashboard` is `off`
+when missing, and `agent_manifest` `public`. A `restricted` page's
 people are `<key>_viewers`: comma-separated email addresses, and `desk` for
 every email on the Desk's People list (`work/desk/PEOPLE.md`, also the people
 added there later); at most 100. The Desk's Settings show the same choices

@@ -156,7 +156,7 @@ exception (`benchmark_judge`).
   of a `needs-human` PR, published to the DAM Artifact Library
   ([skills.md](skills.md) → **Guide skills**, [artifact.md](artifact.md) → **Review guide**).
 - **`review_guide`** — who opens the review guide page: `public` |
-  `restricted` | `private` | `off`. **Missing = `public`.** `off` runs no guide
+  `restricted` | `private` | `off`. **Missing = `public` for a public repository, else `private`** (artifact.md → **Visibility**). `off` runs no guide
   skill and starts no guide round. What each value means, and the warning for
   a private repository: [artifact.md](artifact.md) → **Visibility**.
 - **`<publish key>_viewers`** — for each publish key under `restricted`
@@ -234,8 +234,8 @@ exception (`benchmark_judge`).
   run. The report goes to Slack only under `slack_notifications: enabled`,
   otherwise to the chat UI.
 - **`audit_trend`** — who opens the weekly trend page ([trends.md](trends.md)),
-  updated in place: `public` | `restricted` | `private` | `off`. **Missing =
-  `public`.** `off` keeps the history and the local report. Every publish key, its values
+  updated in place: `public` | `restricted` | `private` | `off`.
+  **Missing = `public` for a public repository, else `private`**. `off` keeps the history and the local report. Every publish key, its values
   and their meaning: [artifact.md](artifact.md) → **Visibility**.
 - **`audit_infographic`** — `enabled` | `disabled`. **Missing = `disabled`.**
   Attaches the weekly report's *Week in numbers* to the Slack post as one
@@ -258,7 +258,7 @@ exception (`benchmark_judge`).
   security pass over one area of the repository as it stands, reporting only
   blocking findings ([survey.md](survey.md)).
 - **`survey_report`** — who opens the accumulated survey page: `public` |
-  `restricted` | `private` | `off`, as `audit_trend`. **Missing = `public`.**
+  `restricted` | `private` | `off`, as `audit_trend`. **Missing = `public` for a public repository, else `private`**.
 - **`survey_report_findings`** — `enabled` | `disabled`. **Missing =
   `disabled`.** Whether the survey artifact shows the findings themselves —
   severity, summary, **Fix:** line, code location linked to the commit the
@@ -307,7 +307,7 @@ exception (`benchmark_judge`).
   significantly worse than the best one) ([benchmark.md](benchmark.md) →
   **Decision rule**).
 - **`benchmark_report`** — who opens the accumulated benchmark page: `public` |
-  `restricted` | `private` | `off`, as `audit_trend`. **Missing = `public`.**
+  `restricted` | `private` | `off`, as `audit_trend`. **Missing = `public` for a public repository, else `private`**.
 - **`## Benchmark model prices` table** — optional per-MTok USD prices keyed by
   model id, for the `est $` column of the benchmark report and the weekly
   trend artifact, and the `cost` rule of the review anomaly alert

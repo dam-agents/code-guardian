@@ -529,6 +529,22 @@ TARGET_REF="$(cfg github_repo)"
 [ -z "$TARGET_REF" ] && TARGET_REF="$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)"
 REPO_HOST="$(refhost "$TARGET_REF")"; REPO="$(refslug "$TARGET_REF")"
 export GH_HOST="$REPO_HOST"   # every unqualified gh call targets the review host
+# The target repository's visibility (work/repo.json): a missing publish key
+# reads as private unless it is public, and the Desk warns at a public page of
+# a private repository (docs/artifact.md → Visibility). One GET an hour; an
+# unreadable answer keeps the last value read for this repository.
+REPO_VISIBILITY_EVERY_S=3600
+repo_visibility_refresh() {
+  local f="$WORK/repo.json" age v
+  age="$(state_lock_age "$f" 2>/dev/null)" && [ "$age" -lt "$REPO_VISIBILITY_EVERY_S" ] \
+    && [ "$(jq -r '.repo // ""' "$f" 2>/dev/null)" = "$REPO" ] && return 0
+  v="$(repo_visibility "$REPO_HOST/$REPO")"
+  [ "$v" = unknown ] && [ "$(jq -r '.repo // ""' "$f" 2>/dev/null)" = "$REPO" ] \
+    && v="$(jq -r '.visibility // "unknown"' "$f" 2>/dev/null)"
+  jq -n --arg at "$NOW_ISO" --arg r "$REPO" --arg v "$v" '{at: $at, repo: $r, visibility: $v}' > "$f.tmp" 2>/dev/null \
+    && mv -f "$f.tmp" "$f" || rm -f "$f.tmp"
+}
+[ -n "$REPO" ] && [ -d "$WORK" ] && repo_visibility_refresh
 BOT_LOGIN="$(cfg bot_login)"
 # the token's own login, re-read hourly (forced by the audit); docs/github-access.md
 identity_refresh "$([ "$MODE" = audit ] && echo force)" || true
@@ -1153,19 +1169,6 @@ desk_people_reviews() {
   done < <(printf '%s' "$OPEN_NONDRAFT" | jq -r '.[] | [.number, .author] | @tsv' 2>/dev/null)
   jq -n --argjson p "$out" --arg at "$NOW_ISO" '{at: $at, prs: $p}' > "$f.tmp" 2>/dev/null && mv -f "$f.tmp" "$f" \
     || { rm -f "$f.tmp"; log_warn "work/desk/people-reviews.json could not be written"; }
-}
-
-# The target repository's visibility, for the Desk's warning at a public page
-# of a private repository (docs/artifact.md → Visibility): one GET a day, only
-# where the Desk is set up.
-REPO_VISIBILITY_EVERY_S=86400
-desk_repo_visibility() {
-  local f="$WORK/desk/repo.json" age v
-  [ -d "$WORK/desk" ] || return 0
-  age="$(state_lock_age "$f" 2>/dev/null)" && [ "$age" -lt "$REPO_VISIBILITY_EVERY_S" ] && return 0
-  v="$(repo_visibility "$REPO_HOST/$REPO")"
-  jq -n --arg at "$NOW_ISO" --arg r "$REPO" --arg v "$v" '{at: $at, repo: $r, visibility: $v}' > "$f.tmp" 2>/dev/null \
-    && mv -f "$f.tmp" "$f" || rm -f "$f.tmp"
 }
 
 if [ "$MODE" = "review" ]; then
@@ -1982,7 +1985,6 @@ if [ "$MODE" = "review" ]; then
   fi
 
   desk_people_reviews
-  desk_repo_visibility
   apply_holds mentions
   emit "$REVIEWS_DUE" "$CLEANUPS_DUE" "$SELFHEALS_DUE" "$PRUNES_DUE" '[]' "$ALERTS_DUE" "$MENTIONS_DUE" "$SKILLS"
   exit 0

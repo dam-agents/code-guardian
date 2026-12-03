@@ -2578,6 +2578,7 @@ assert_out_contains 'with no `shareUrl`: `📊 Visual guide for the human review
 run_rp abort 1 "reset"
 
 guide_setup guide_built
+printf '{"repo":"acme/widgets","visibility":"public"}\n' > "$WORK/repo.json"
 run_rp prepare 1
 mkdir -p "$(PR_DIR).out"
 printf -- '- 🟢 **Suggestion:** x (`src/alpha.ts:6`)\n' > "$(PR_DIR).out/doc-drift.txt"
@@ -2597,6 +2598,13 @@ run_rp compose-brief 1
 assert_out_contains '### Human Review Guide' 'a built guide gets its section in the skeleton'
 assert_out_contains 'only when your triage is `needs-human`' 'the section depends on the triage'
 assert_out_contains 'create_artifact {title: "PR #1 review guide", upload_ref: "<uploadRef>", folder_id: "<id>", type: "html", visibility: "public"}' 'a first guide is created in the folder'
+printf '{"repo":"acme/widgets","visibility":"private"}\n' > "$WORK/repo.json"
+run_rp compose-brief 1
+assert_out_contains 'type: "html", visibility: "private"}' 'a private repository with no review_guide key: the guide is created private'
+rm -f "$WORK/repo.json"
+run_rp compose-brief 1
+assert_out_contains 'type: "html", visibility: "private"}' 'no visibility read yet: private too'
+printf '{"repo":"acme/widgets","visibility":"public"}\n' > "$WORK/repo.json"
 assert_out_contains 'the folder named `PR review artifacts`' 'the brief names the artifact folder'
 assert_out_absent 'update_artifact \{id' 'no prior guide, no update'
 assert_out_contains 'guide 1 --id <id> --url <shareUrl>' 'the brief names the record step'

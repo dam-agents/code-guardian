@@ -96,14 +96,16 @@ const valueOf = (text, k) => { const m = BULLET(k).exec(text); if (!m) return nu
 
 export function settingsOf(work) {
   const text = existsSync(join(work, 'CONFIG.md')) ? readFileSync(join(work, 'CONFIG.md'), 'utf8') : '';
-  const keys = Object.fromEntries(Object.entries(KEYS).map(([k, d]) => { const raw = valueOf(text, k), v = d.pub && raw === 'dam' ? 'public' : raw ?? d.def;
-    const ok = d.type === 'fixed' || check(k, v) === null || raw === null; return [k, { ...d, re: undefined, value: ok ? v : d.def, raw, invalid: !ok }]; }));
-  return { keys, features: FEATURES, fixed: FIXED_GROUPS, visibility: VISIBILITY, repo: repoOf(work), desk_people: people(join(work, 'desk', 'PEOPLE.md')).length };
+  // a missing page key of a repository that is not public reads as private, as pub_vis does
+  const repo = repoOf(work), def = (d) => d.pub && !d.card && d.def === 'public' && repo.visibility !== 'public' ? 'private' : d.def;
+  const keys = Object.fromEntries(Object.entries(KEYS).map(([k, d]) => { const raw = valueOf(text, k), v = d.pub && raw === 'dam' ? 'public' : raw ?? def(d);
+    const ok = d.type === 'fixed' || check(k, v) === null || raw === null; return [k, { ...d, re: undefined, value: ok ? v : def(d), raw, invalid: !ok }]; }));
+  return { keys, features: FEATURES, fixed: FIXED_GROUPS, visibility: VISIBILITY, repo, desk_people: people(join(work, 'desk', 'PEOPLE.md')).length };
 }
 
-// The target repository's visibility, as the review pass last read it (work/desk/repo.json).
+// The target repository's visibility, as preflight last read it (work/repo.json).
 function repoOf(work) {
-  try { const r = JSON.parse(readFileSync(join(work, 'desk', 'repo.json'), 'utf8'));
+  try { const r = JSON.parse(readFileSync(join(work, 'repo.json'), 'utf8'));
     return { name: typeof r.repo === 'string' ? r.repo : null, visibility: ['public', 'private', 'internal'].includes(r.visibility) ? r.visibility : 'unknown' };
   } catch { return { name: null, visibility: 'unknown' }; }
 }
