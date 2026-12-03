@@ -1880,13 +1880,6 @@
   .ask-about { margin: 0; padding: 8px 12px; border-radius: var(--r-md); background: var(--info-soft); font-size: var(--fs-meta); }
   /* Settings: one page. The week strip, then the checks grouped by when they run, each row opening in place. */
   .cg-settings { max-width: var(--content-w); }
-  .cg-week { display: grid; gap: 4px; margin: 16px 0 8px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: var(--fs-meta); }
-  .cg-wk-h, .cg-wk-r { display: grid; grid-template-columns: minmax(120px, 180px) repeat(7, minmax(0, 1fr)) 48px; gap: 4px; align-items: center; }
-  .cg-wk-h span { color: var(--muted); text-align: center; } .cg-wk-h span.today { color: var(--ink); font-weight: 600; }
-  .cg-wk-r .anchor { text-align: left; justify-self: start; }
-  .cg-wk-r i { display: block; height: 8px; border-radius: 2px; background: var(--soft); } .cg-wk-r i.on { background: var(--accent); } .cg-wk-r i.today { box-shadow: 0 0 0 1px var(--line); }
-  .cg-wk-r .cg-wk-all { grid-column: 2 / span 7; color: var(--muted); padding: 0 4px; border-radius: 2px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
-  .cg-wk-r > .k:last-child { text-align: right; }
   .cg-grp { margin-top: 24px; } .cg-grp > h3 { margin: 0 0 4px; font-size: var(--fs-meta); font-weight: 600; color: var(--muted); }
   .cg-mod { border-bottom: 1px solid var(--line); } .cg-grp > .cg-mod:first-of-type { border-top: 1px solid var(--line); }
   .cg-mod-h { display: flex; align-items: center; gap: 12px; min-height: 48px; }
@@ -2796,10 +2789,7 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
   }
 
   // ---------- Settings: when it runs, what it follows, the setup, the people ----------
-  const DAYN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const cronDays = (c) => { const dow = String(c || "").split(/\s+/)[4]; if (!dow || dow === "*") return [0, 1, 2, 3, 4, 5, 6]; if (/^\d$/.test(dow)) return [+dow]; const m = /^(\d)-(\d)$/.exec(dow); return m ? Array.from({ length: +m[2] - +m[1] + 1 }, (_, k) => +m[1] + k) : []; };
-  const cronWords = (c) => { const [mi, h] = String(c || "").split(/\s+/); if (/^\*\/\d+$/.test(mi)) return `${mi.slice(2)} min`; if (/^\d+-\d+$/.test(h)) return `${h.replace("-", "–")} h`; if (/^\d+$/.test(h)) return `${h.padStart(2, "0")}:${mi.padStart(2, "0")}`; return c; };
-  // Settings (docs/desk.md → Settings), as Quality Inspector's: the week at a glance, then what Code
+  // Settings (docs/desk.md → Settings), as Quality Inspector's: what Code
   // Guardian does, grouped by when; a row opens in place with its settings. The page's owner — the
   // operator — changes them at once; anyone else sees what is set.
   const SET_GROUPS = [["pr", "With each pull request"], ["merge", "Help to merge"], ["slack", "Slack and reminders"], ["week", "Each week"], ["health", "Its own health"]];
@@ -2828,14 +2818,10 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
       + (open && f.keys.length ? `<div class="cg-mod-b">${f.keys.map(setRow).join("")}</div>` : "") + `</div>`;
   }
   function renderSettings() {
-    const order = [1, 2, 3, 4, 5, 6, 0], today = new Date().getDay(), sc = D().schedules || [];
-    const week = sc.length ? `<div class="cg-week" role="table" aria-label="When Code Guardian runs this week"><div class="cg-wk-h" role="row"><span></span>${order.map((d) => `<span${d === today ? ' class="today"' : ""}>${DAYN[d]}</span>`).join("")}<span></span></div>`
-      + sc.map((s) => `<div class="cg-wk-r${s.enabled ? "" : " off"}" role="row"><span title="${esc(s.name)}">${esc(SCHED_NAME(s.name))}${s.enabled ? "" : ' <span class="k">(off)</span>'}</span>${order.map((x) => `<i class="${s.enabled && cronDays(s.cron).includes(x) ? "on" : ""}${x === today ? " today" : ""}"></i>`).join("")}<span class="k" title="${esc(`${s.cron} (UTC)`)}">${esc(cronWords(s.cron))}</span></div>`).join("") + `</div>` : `<p class="k">The schedules come with the next health check.</p>`;
     const rules = (D().memory || []).map((s) => `<h4>${esc(s.name)}</h4>${s.rules.map((r) => `<div class="cg-rule"><span class="when">${esc(r.date || "")}</span><span class="from">${r.from ? `<span class="chip">${esc(r.from === "user" ? "a person" : r.from)}</span>` : ""}</span><span>${mdLite(r.text).replace(/^<p>|<\/p>$/g, "")}</span></div>`).join("")}`).join("");
     const st = D().settings, fs = st?.features || [];
     return `<h2>Settings</h2><p class="lead">What Code Guardian does, and when. ${isOwner() ? "You own this page: your changes go to <code>CONFIG.md</code> at once and apply from the next run." : "Only the operator, the owner of this page, changes them. You see what is set."}</p>`
       + (fs.length ? `<p class="k">${fs.filter(featOn).length} of ${fs.length} on</p>` : "")
-      + (week ? `<section class="cg-grp"><h3>The week at a glance</h3>${week}</section>` : "")
       + SET_GROUPS.map(([g, label]) => { const xs = fs.filter((f) => f.group === g); return xs.length ? `<section class="cg-grp"><h3>${esc(label)}</h3>${xs.map(featRow).join("")}</section>` : ""; }).join("")
       + (st?.fixed || []).map(([label, keys, about]) => `<section class="cg-grp"><h3>${esc(label)}</h3><p class="k">${esc(about)}</p><div class="cg-mod open"><div class="cg-mod-b" style="padding-left:0">${keys.filter((k) => SK()[k]?.value).map(setRow).join("")}</div></div></section>`).join("")
       + (learnings().length ? `<section class="cg-grp"><h3>What Code Guardian follows</h3><p class="k">${esc(plural(learnings().length, "rule or lesson", "rules and lessons"))} — the rules people gave it, what it learned from escaped defects, and the story behind each: <a href="#" data-tab="learnings">Pages → Learnings</a>.</p></section>` : "")

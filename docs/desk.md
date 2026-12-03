@@ -62,7 +62,8 @@ session), `E-<n>` an escaped defect, `I-<n>` an incident.
 | Health | `health/status.json`, `health/incidents.jsonl`, `health/hours.jsonl`, `MONITOR.json` |
 | Learnings | every rule line of `MEMORY.md`, `memory/<topic>.md` and `LESSONS.md` (`L-<n>`), its tag, and the `memory/archive/` entry its `→ archive/<file>` names |
 | A finding's answers and escapes | the PR-local overrides and learned rules that name its file or PR; the `ESCAPES.jsonl` rows of its PR and file, with the report from `memory/archive/escapes.md` |
-| Settings | `health/schedules.json`, the `CONFIG.md` keys of `settings.mjs` |
+| Overview → next runs | `health/schedules.json` |
+| Settings | the `CONFIG.md` keys of `settings.mjs` |
 | Charts | `audit/weeks/*.json`, `ESCAPES.jsonl`, the `tokens` events |
 
 A finding's state: **Open** (the newest round names it, the PR is open), **Fixed** (its last round
@@ -100,7 +101,7 @@ drags wider. Its words are short, plain English, the product's own words, no cod
 
 ## Settings
 
-Settings is one page, as Quality Inspector's: the week at a glance, then what Code Guardian does,
+Settings is one page, as Quality Inspector's: what Code Guardian does,
 grouped by when — with each pull request, help to merge, Slack and reminders, each week, its own
 health. A row has its switch and opens in place with its settings; the active hours, the cadences
 and the labels are shown, not changed, because the schedules and GitHub follow them.
