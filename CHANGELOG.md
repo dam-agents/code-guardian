@@ -11,6 +11,11 @@ Consumed by the version check ([docs/persistence.md](docs/persistence.md) →
 Entries below 2.4.2 predate this format and also carry a **Changed** block;
 they are released history and stay as written.
 
+## 15.5.0 — 2026-12-03
+
+**Upgrade:** Nothing — docs are re-read per run. An agent on the Codex harness
+reads [docs/harness-codex.md](docs/harness-codex.md).
+
 ## 15.4.1 — 2026-12-03
 
 **Upgrade:** `work/desk/artifact.id` exists → publish a revision of `scripts/desk/page.html` at

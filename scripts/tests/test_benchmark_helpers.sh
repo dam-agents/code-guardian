@@ -397,6 +397,16 @@ OUT="$(env -u CLAUDECODE -u PI_CODING_AGENT -u CLAUDE_EFFORT -u PI_REASONING_LEV
        PATH="$SANDBOX/bin:$PATH" HOME="$FAKE_HOME" bash "$PROV" "$SANDBOX/bench")"
 assert_jq '.harness_version == "copilot 1.0.96"' 'copilot version from its own env, not the claude CLI'
 
+new_case provenance_on_codex
+# codex names its version through its own CLI, never the claude CLI beside it
+mkdir -p "$SANDBOX/bin" "$FAKE_HOME"
+printf '#!/bin/sh\necho "2.1.293 (Claude Code)"\n' > "$SANDBOX/bin/claude"; chmod +x "$SANDBOX/bin/claude"
+printf '#!/bin/sh\necho "codex-cli 0.130.0"\n' > "$SANDBOX/bin/codex"; chmod +x "$SANDBOX/bin/codex"
+OUT="$(env -u CLAUDECODE -u PI_CODING_AGENT -u CLAUDE_EFFORT -u PI_REASONING_LEVEL \
+       PLATFORM_HARNESS=codex \
+       PATH="$SANDBOX/bin:$PATH" HOME="$FAKE_HOME" bash "$PROV" "$SANDBOX/bench")"
+assert_jq '.harness_version == "codex 0.130.0" and .effort == "unknown"' 'codex version from its own CLI, effort unknown'
+
 new_case provenance_unknown_harness_records_no_version
 mkdir -p "$SANDBOX/bin" "$FAKE_HOME"
 printf '#!/bin/sh\necho "2.1.293 (Claude Code)"\n' > "$SANDBOX/bin/claude"; chmod +x "$SANDBOX/bin/claude"
