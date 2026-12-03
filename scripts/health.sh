@@ -28,7 +28,7 @@ DIR="$WORK/health"
 HOURS="$DIR/hours.jsonl"
 INCIDENTS="$DIR/incidents.jsonl"
 STATUS="$DIR/status.json"
-PUB="$DIR/state.json"            # {artifact_id, share_url, published_at, status_sig}
+PUB="$DIR/state.json"            # {artifact_id, share_url, visibility, published_at, status_sig}
 SCHEDULES="$DIR/schedules.json"  # the last list_schedules answer, trimmed
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 NOW_EPOCH=$(date -u +%s)
@@ -42,6 +42,7 @@ LOG_DIR="${LOG_DIR:-$WORK/logs}"
 . "$SCRIPT_DIR/lib/common.sh"
 . "$SCRIPT_DIR/lib/harness.sh"
 BOT_NAME="$(cfg bot_display_name)"; BOT_NAME="${BOT_NAME:-Code Guardian}"
+VIS="$(pub_vis health_dashboard off)"   # public | restricted | private | off (docs/artifact.md → Visibility)
 
 # scratch of this process, removed on any exit (a gate that stops the pass)
 TMPD="$(mktemp -d "${TMPDIR:-/tmp}/cg-health.XXXXXX" 2>/dev/null)" || TMPD=""
@@ -416,24 +417,114 @@ publish() {
     fi
   fi
   if [ -z "$id" ] || [ "$rc" -eq 3 ]; then
-    jq -nc --arg t "$BOT_NAME health" --rawfile c "$html" \
-      '{title: $t, content: $c, file_name: "health.html", type: "html", visibility: "public"}' > "$args"
+    # a restricted page is created private, then gets its viewers below
+    jq -nc --arg t "$BOT_NAME health" --rawfile c "$html" --arg v "$([ "$VIS" = restricted ] && echo private || echo "$VIS")" \
+      '{title: $t, content: $c, file_name: "health.html", type: "html", visibility: $v}' > "$args"
     res="$(mcp_call create_artifact "$args")"; rc=$?
   fi
-  case "$rc" in
-    (0) ;;
-    (1) pub_failed "no platform-outbound endpoint"; return 0;;
-    (2) pub_failed "transport failure"; return 0;;
-    (4) pub_failed "no answer after the call went out"; return 0;;
-    (*) pub_failed "refused: $(printf '%s' "$res" | tr '\n' ' ' | cut -c1-120)"; return 0;;
-  esac
-  printf '%s' "$res" > "$TMPD/res"
-  pub_state --slurpfile r "$TMPD/res" --arg sig "$(jq -r '.sig // ""' "$STATUS" 2>/dev/null)" '
-    ($r[0] // {}) as $r
-    | . + {artifact_id: ($r.id // .artifact_id), share_url: ($r.shareUrl // .share_url),
-           published_at: $now, status_sig: $sig} | del(.last_attempt, .last_error)'
-  jq -c '{status: "published", id: .artifact_id, share_url}' "$PUB" 2>/dev/null \
+  pub_rc "$rc" "$res" || return 0
+  # the page follows the key; a `restricted` page is the owner's choice
+  local mine=""
+  id="$(printf '%s' "$res" | jq -r '.id // empty' 2>/dev/null)"
+  if [ "$VIS" = restricted ]; then
+    # the viewer list follows health_dashboard_viewers: one call adds and removes
+    printf '%s' "$res" > "$TMPD/cur"
+    jq -nc --slurpfile r "$TMPD/cur" --argjson want "$(pub_viewers health_dashboard)" --arg id "$id" '
+        ($r[0] // {}) as $r | (($r.viewers // []) | map(ascii_downcase)) as $have
+        | {id: $id, visibility: "restricted", add_viewers: ($want - $have), remove_viewers: ($have - $want)}
+        | if $r.visibility == "restricted" and (.add_viewers | length) == 0 and (.remove_viewers | length) == 0 then empty
+          else with_entries(select(.value != [])) end' > "$TMPD/share" 2>/dev/null
+    if [ -n "$id" ] && [ -s "$TMPD/share" ]; then
+      SHARED="$(mcp_call set_artifact_sharing "$TMPD/share")"; pub_rc "$?" "$SHARED" || return 0; res="$SHARED"
+    fi
+    # the people this agent gave the page, taken off again under private or off
+    mine="$(pub_viewers health_dashboard)"
+  else
+    # a restricted page only the owner opens up or closes, in the DAM app;
+    # under private, the people this agent gave it lose it
+    case "$(printf '%s' "$res" | jq -r '.visibility // empty' 2>/dev/null)" in
+      ("$VIS") ;;
+      (restricted) if [ "$VIS" = private ] && [ -n "$id" ]; then
+          unshare "$id" "$(printf '%s' "$res" | jq -c '.viewers // []' 2>/dev/null)" || return 0
+          [ -n "$SHARED" ] && { res="$SHARED"; mine='[]'; }
+        fi;;
+      # no visibility in the answer: a private key is set anyway
+      ('') [ "$VIS" = private ] && [ -n "$id" ] && { share "$id" private || return 0; res="$SHARED"; };;
+      # a refused change stands as the attempt's failure, never as a publish
+      (*) [ -n "$id" ] && { share "$id" "$VIS" || return 0; res="$SHARED"; };;
+    esac
+  fi
+  pub_record "$res" "$(jq -r '.sig // ""' "$STATUS" 2>/dev/null)" "$mine"
+  jq -c '{status: "published", id: .artifact_id, share_url, visibility}' "$PUB" 2>/dev/null \
     || jq -nc '{status: "published"}'
+}
+
+# `off` with a page published before: the page goes private once, and stays
+# in the library with its history (docs/artifact.md → Visibility)
+retract() {
+  local id; id="$(jq -r '.artifact_id // empty' "$PUB" 2>/dev/null)"
+  [ -n "$id" ] && [ -n "$TMPD" ] || { jq -nc '{status: "failed", reason: "no page to make private"}'; return 0; }
+  . "$SCRIPT_DIR/lib/mcp.sh"
+  local sig; sig="$(jq -r '.status_sig // ""' "$PUB" 2>/dev/null)"
+  # a restricted page stays restricted: the people this agent gave it lose it
+  if jq -e '.visibility == "restricted"' "$PUB" >/dev/null 2>&1; then
+    unshare "$id" "$(jq -c '.viewers // []' "$PUB")" || return 0
+    [ -n "$SHARED" ] && pub_record "$SHARED" "$sig" '[]'
+  fi
+  if ! jq -e '.visibility == "private" or .visibility == "restricted"' "$PUB" >/dev/null 2>&1; then
+    share "$id" private || return 0
+    pub_record "$SHARED" "$sig"
+  fi
+  # the page's real audience: a restricted page stays restricted
+  jq -c '{status: (if .visibility == "restricted" then "restricted" else "private" end), id: .artifact_id}' "$PUB" 2>/dev/null \
+    || jq -nc '{status: "private"}'
+}
+
+# set_artifact_sharing {id, visibility}; its answer in SHARED, a failure reported
+share() { # <id> <public|private>
+  local rc
+  jq -nc --arg id "$1" --arg v "$2" '{id: $id, visibility: $v}' > "$TMPD/share"
+  SHARED="$(mcp_call set_artifact_sharing "$TMPD/share")"; rc=$?
+  pub_rc "$rc" "$SHARED"
+}
+
+# set_artifact_sharing {id, remove_viewers}: the people this agent gave the
+# page (state.json agent_viewers) who still hold it; SHARED is empty when none
+unshare() { # <id> <the page's viewers, JSON>
+  local rc
+  SHARED=""
+  jq -c --argjson have "$2" --arg id "$1" '(.agent_viewers // []) as $m
+      | [$have[] | ascii_downcase | select(IN($m[]))] as $gone
+      | if $gone == [] then empty else {id: $id, remove_viewers: $gone} end' "$PUB" > "$TMPD/share" 2>/dev/null || : > "$TMPD/share"
+  [ -s "$TMPD/share" ] || return 0
+  SHARED="$(mcp_call set_artifact_sharing "$TMPD/share")"; rc=$?
+  pub_rc "$rc" "$SHARED"
+}
+
+# an mcp_call exit status: 0 goes on, any other records the failure and stops
+pub_rc() { # <rc> <answer>
+  case "$1" in
+    (0) return 0;;
+    (1) pub_failed "no platform-outbound endpoint";;
+    (2) pub_failed "transport failure";;
+    (4) pub_failed "no answer after the call went out";;
+    (*) pub_failed "refused: $(printf '%s' "$2" | tr '\n' ' ' | cut -c1-120)";;
+  esac
+  return 1
+}
+
+# the state after a publish or a sharing change: a private page has no link;
+# <mine>, when given, replaces the people this agent gave the page
+pub_record() { # <answer> <sig> [<mine, JSON>]
+  printf '%s' "$1" > "$TMPD/res"
+  pub_state --slurpfile r "$TMPD/res" --arg sig "$2" --arg mine "${3:-}" '
+    ($r[0] // {}) as $r
+    | . + {artifact_id: ($r.id // .artifact_id),
+           share_url: (if $r | has("visibility") then $r.shareUrl else ($r.shareUrl // .share_url) end),
+           visibility: ($r.visibility // .visibility), viewers: ((($r.viewers // .viewers) // []) | map(ascii_downcase) | sort),
+           published_at: $now, status_sig: $sig}
+    | if $mine == "" then . else .agent_viewers = ($mine | fromjson | map(ascii_downcase) | sort) end
+    | del(.last_attempt, .last_error)'
 }
 
 # rewrites state.json by <jq filter> over its current content ({} when absent
@@ -452,16 +543,32 @@ pub_failed() { # <reason>
   jq -nc --arg why "$1" '{status: "failed", reason: $why}'
 }
 
+# a restricted page that people this agent gave it still open
+agent_shared() {
+  jq -e '.visibility == "restricted" and ((.agent_viewers // []) as $m | any(.viewers[]?; IN($m[])))' "$PUB" >/dev/null 2>&1
+}
+
 # due: the dashboard is on, no failed attempt in the last 30 min, and the
 # status changed or the last publish is old
 publish_due() {
-  [ "$(cfg health_dashboard)" = dam ] || return 1
   local at sig tried
   at="$(jq -r '.published_at // empty' "$PUB" 2>/dev/null)"
   sig="$(jq -r '.status_sig // empty' "$PUB" 2>/dev/null)"
   tried="$(jq -r '.last_attempt // empty' "$PUB" 2>/dev/null)"
   [ -n "$tried" ] && [ $(( NOW_EPOCH - $(iso2epoch "$tried") )) -lt 1800 ] && return 1
+  # off: due only to make a page published before private, once
+  if [ "$VIS" = off ]; then
+    [ -n "$(jq -r '.artifact_id // empty' "$PUB" 2>/dev/null)" ] \
+      && { ! jq -e '.visibility == "private" or .visibility == "restricted"' "$PUB" >/dev/null 2>&1 || agent_shared; }
+    return
+  fi
   [ -z "$at" ] && return 0
+  # a changed key is due at once; a page the owner restricted stays as it is,
+  # less the people this agent gave it under private
+  case "$(jq -r '.visibility // "public"' "$PUB" 2>/dev/null)" in
+    ("$VIS") ;; (restricted) [ "$VIS" = private ] && agent_shared && return 0;; (*) return 0;; esac
+  # a changed viewer list is due at once
+  [ "$VIS" = restricted ] && [ "$(jq -c '.viewers // []' "$PUB" 2>/dev/null)" != "$(pub_viewers health_dashboard)" ] && return 0
   [ "$sig" != "$(jq -r '.sig // ""' "$STATUS" 2>/dev/null)" ] && return 0
   [ $(( NOW_EPOCH - $(iso2epoch "$at") )) -ge "$PUBLISH_EVERY_S" ]
 }
@@ -469,7 +576,7 @@ publish_due() {
 case "$MODE" in
   record) record "${2:-/dev/null}";;
   report) report;;
-  publish) publish;;
+  publish) if [ "$VIS" = off ]; then retract; else publish; fi;;
   due) publish_due;;
   *) echo '{"error":"use health.sh record <conditions.json>|report|publish|due"}'; exit 2;;
 esac

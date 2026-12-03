@@ -11,6 +11,35 @@ Consumed by the version check ([docs/persistence.md](docs/persistence.md) →
 Entries below 2.4.2 predate this format and also carry a **Changed** block;
 they are released history and stay as written.
 
+## 15.6.0 — 2026-12-03
+
+**Upgrade:**
+1. In `work/CONFIG.md`, rewrite the value `dam` to `public` for `audit_trend`,
+   `survey_report`, `benchmark_report`, `health_dashboard` and
+   `agent_manifest` (same meaning; a value other than `dam` stays). Idempotent.
+2. Tell the operator in chat, in one message: every published page now has
+   `public` | `restricted` (named people, `<key>_viewers`) | `private` |
+   `off`, with what each means
+   ([docs/artifact.md](docs/artifact.md) → **Visibility**), and the new key
+   `review_guide`. A missing `review_guide`, `audit_trend`, `survey_report`
+   or `benchmark_report` is `public` only for a public repository; for a
+   private, internal or unread one it is now `private`. Read the target
+   repository's visibility; when it is **private or internal**, say first, in
+   bold, with that section's warning, which pages this makes private and
+   which stay public by an explicit value, and offer `restricted` or
+   `private` for each public one. Write a value only on the operator's
+   answer, then apply every key to the kept pages, the ones that now read
+   `private` included ([docs/config.md](docs/config.md) → **Changing a
+   value**).
+3. `work/desk/artifact.id` exists → publish a revision of
+   `scripts/desk/page.html` at that id ([docs/desk.md](docs/desk.md) →
+   **Publish**, step 3).
+4. When the operator sets `review_guide` to `restricted`, `private` or `off`,
+   give every guide published before that value now: the guides of PRs with
+   no later round publish no more ([docs/artifact.md](docs/artifact.md) →
+   **Visibility**, the `guide_visibility` list). The weekly audit does the
+   same from then on.
+
 ## 15.5.0 — 2026-12-03
 
 **Upgrade:** Nothing — docs are re-read per run. An agent on the Codex harness

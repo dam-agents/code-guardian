@@ -584,8 +584,10 @@ in the `/tmp` paths. Per fixture:
      > "$HOME/work/benchmark/report.html"
    ```
 
-   Publish per `report` (`benchmark_report`: `dam` | `off`): `dam` — the DAM
-   Artifact Library, created once then updated in place (stable URL), the id
+   Publish per `report` (`benchmark_report`: `public` | `restricted` |
+   `private` | `off`,
+   [artifact.md](artifact.md) → **Visibility**): the DAM Artifact Library,
+   created once then updated in place (stable URL), the id
    in the RESULTS.md header marker `<!-- benchmark-dam: <id> -->`.
    Best-effort as in [artifact.md](artifact.md): tools absent or a failed
    publish → log and skip, never fail the run.

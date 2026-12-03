@@ -371,8 +371,8 @@ if [ "$MODE" = "append" ] || [ "$MODE" = "backfill" ]; then
       + " · human review \(if $c.human_ttfr_h == null then "—" else "\($c.human_ttfr_h)h" end)\(d($c.human_ttfr_h; $p.human_ttfr_h; "h"))"
       + " · stalled \($c.stalled|f)/\($c.locked_runs|f)"
     end'
-  surfaces="$(cfg audit_trend)"
-  [ "$surfaces" = "off" ] || surfaces=dam
+  # the trend page's visibility (docs/artifact.md → Visibility)
+  surfaces="$(pub_vis audit_trend public)"
   printf 'weeks=%s surfaces=%s report=%s\n' "$WEEKS" "$surfaces" "$DIR/report.html"
   exit 0
 fi

@@ -12,6 +12,8 @@ const W = process.argv[2];
 if (!W) { console.error('usage: seed.mjs <work dir>'); process.exit(2); }
 rmSync(W, { recursive: true, force: true });
 for (const d of ['reviews/pr-artifacts', 'logs', 'health', 'audit/weeks', 'survey', 'benchmark', 'desk', 'memory/archive']) mkdirSync(join(W, d), { recursive: true });
+// a private target repository: the Settings show their warning at a public page (docs/artifact.md → Visibility)
+writeFileSync(join(W, 'repo.json'), JSON.stringify({ at: new Date().toISOString(), repo: 'acme/widgets', visibility: 'private' }));
 
 let seed = 11;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -38,10 +40,12 @@ put('CONFIG.md', `# Code Guardian configuration
 - review_interval_quiet: 60
 - log_level: info
 - audit_trend: dam
-- survey_report: dam
-- benchmark_report: dam
-- health_dashboard: dam
-- agent_manifest: dam
+- survey_report: restricted
+- survey_report_viewers: dana@example.com, desk
+- benchmark_report: off
+- health_dashboard: private
+- agent_manifest: public
+- review_guide: public
 - shepherd_enabled: true
 - slack_notifications: enabled
 

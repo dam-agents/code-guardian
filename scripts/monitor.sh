@@ -626,6 +626,10 @@ if bash "$SCRIPT_DIR/health.sh" due 2>/dev/null \
   PUBLISHED="$(bash "$SCRIPT_DIR/health.sh" publish 2>/dev/null)"
   if printf '%s' "$PUBLISHED" | jq -e '.status == "published"' >/dev/null 2>&1; then
     logev info health "dashboard published → DAM $(printf '%s' "$PUBLISHED" | jq -r .id)"
+  elif printf '%s' "$PUBLISHED" | jq -e '.status == "private"' >/dev/null 2>&1; then
+    logev info health "dashboard made private (health_dashboard: off) → DAM $(printf '%s' "$PUBLISHED" | jq -r .id)"
+  elif printf '%s' "$PUBLISHED" | jq -e '.status == "restricted"' >/dev/null 2>&1; then
+    logev info health "dashboard stays restricted, the people this agent added are removed (health_dashboard: off) → DAM $(printf '%s' "$PUBLISHED" | jq -r .id)"
   else
     logev warn health "dashboard not published: $(printf '%s' "$PUBLISHED" | jq -r '.reason // "no result"' 2>/dev/null)"
   fi
@@ -648,7 +652,7 @@ jq -n --argjson nothing "$NOTHING" --argjson due "$DUE" --argjson sup "$SUPPRESS
   --argjson mt "$MODEL_THRESHOLD" --argjson ct "$CLASSIFIER_THRESHOLD" --argjson st "$STALL_ALERT_THRESHOLD" \
   --argjson gt "$GITHUB_THRESHOLD" --argjson direct "$DIRECT" \
   --argjson rec "$(printf '%s' "$CANDIDATES" | jq -sc --argjson pk "$PAGE_KINDS" '[.[] | objects | select(.kind | IN($pk[]) | not)] | unique_by(.id)' 2>/dev/null || echo '[]')" \
-  --arg msd "$(cfg monitor_slack_direct)" --arg hd "$(cfg health_dashboard)" \
+  --arg msd "$(cfg monitor_slack_direct)" --arg hd "$(pub_vis health_dashboard off)" \
   --argjson raf "$ANOMALY_FACTOR" \
   --argjson logs "$(printf '%s\n' "${LOGS[@]:-}" | jq -R . | jq -s '[.[] | select(length>0)]')" '
   {mode: "monitor", nothing_to_do: $nothing, alerts_due: $due, suppressed: $sup, logs: $logs}
@@ -662,6 +666,6 @@ jq -n --argjson nothing "$NOTHING" --argjson due "$DUE" --argjson sup "$SUPPRESS
        model_alert_threshold: $mt, github_alert_threshold: $gt, classifier_alert_threshold: $ct,
        stall_alert_threshold: $st,
        monitor_slack_direct: (if $msd == "enabled" then "enabled" else "disabled" end),
-       health_dashboard: (if $hd == "dam" then "dam" else "off" end),
+       health_dashboard: $hd,
        review_anomaly_factor: $raf}}'
 exit 0

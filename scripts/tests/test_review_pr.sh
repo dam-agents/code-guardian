@@ -2529,7 +2529,56 @@ assert_jq '.draft == true and .skills["review-guide"].status == "draft" and .ski
 assert_jq '.skills["doc-drift"].status == "run"' 'a draft still runs the review skills'
 run_rp abort 1 "reset"
 
+# review_guide: off — no guide skill, no section; a guide published before goes private
+guide_setup guide_off '- review_guide: off'
+mkdir -p "$WORK/reviews"; printf '# PR #1: alpha PR\n<!-- artifact-guide: art_5 aaaaaaa https://dam.example.test/s/old -->\n\n## PR-local overrides\n\n' > "$WORK/reviews/pr-1.md"
+run_rp prepare 1
+assert_jq '.skills["review-guide"].status == "off" and .skills["review-guide"].brief == null' 'review_guide: off skips the guide skill'
+mkdir -p "$(PR_DIR).out"; printf -- '- 🟢 **Suggestion:** x (`src/alpha.ts:6`)\n' > "$(PR_DIR).out/doc-drift.txt"
+run_rp collect 1
+run_rp compose-brief 1
+assert_out_absent '### Human Review Guide' 'no guide section under off'
+assert_out_contains 'set_artifact_sharing {id: "art_5", visibility: "private"}' 'the guide published before goes private'
+run_rp guide 1 --id art_5 --url private
+assert_jq '.outcome == "recorded" and .url == "private"' 'the private guide is recorded'
+grep -q '^<!-- artifact-guide: art_5 [0-9a-f]* private -->$' "$WORK/reviews/pr-1.md" \
+  && printf 'ok   %s: the marker says private\n' "$CASE" || { printf 'FAIL %s: marker: %s\n' "$CASE" "$(sed -n 2p "$WORK/reviews/pr-1.md")"; FAILED=1; }
+cat "$WORK"/logs/events-*.jsonl | jq -e 'select(.event=="guide") | .msg | test("guide made private → DAM art_5")' >/dev/null \
+  && printf 'ok   %s: the change is logged\n' "$CASE" || { printf 'FAIL %s: no made-private event\n' "$CASE"; FAILED=1; }
+run_rp compose-brief 1
+assert_out_absent 'set_artifact_sharing' 'a guide already private is left alone'
+run_rp abort 1 "reset"
+
+# guide-sharing — a guide published before follows the key away from a round of its PR
+guide_setup guide_sharing '- review_guide: private'
+mkdir -p "$WORK/reviews"; printf '# PR #1: alpha PR\n<!-- artifact-guide: art_5 aaaaaaa https://dam.example.test/s/old -->\n\n## PR-local overrides\n\n' > "$WORK/reviews/pr-1.md"
+run_rp guide-sharing 1 --id art_6 --visibility private
+assert_jq '.outcome == "error"' 'an id that is not the recorded guide is refused'
+run_rp guide-sharing 1 --id art_5 --visibility restricted
+assert_jq '.outcome == "recorded" and .visibility == "restricted"' 'restricted is recorded'
+assert_file_contains "$WORK/reviews/pr-1.md" '<!-- artifact-guide-shared: art_5 restricted -->' 'the page has its people'
+assert_file_contains "$WORK/reviews/pr-1.md" '<!-- artifact-guide: art_5 aaaaaaa https://dam.example.test/s/old -->' 'and keeps its link'
+run_rp guide-sharing 1 --id art_5 --visibility private
+[ "$(sed -n 2p "$WORK/reviews/pr-1.md")" = '<!-- artifact-guide: art_5 aaaaaaa private -->' ] && ! grep -q 'artifact-guide-shared' "$WORK/reviews/pr-1.md" \
+  && printf 'ok   %s: private drops the link and the restricted line\n' "$CASE" || { printf 'FAIL %s: %s\n' "$CASE" "$(head -3 "$WORK/reviews/pr-1.md" | tr '\n' ' ')"; FAILED=1; }
+
+# review_guide: restricted — created private, then shared with the named people
+guide_setup guide_restricted '- review_guide: restricted' '- review_guide_viewers: Ann@x.com, desk'
+mkdir -p "$WORK/desk"; printf '| email | role | changed_utc |\n| --- | --- | --- |\n| bob@x.com | developer | - |\n' > "$WORK/desk/PEOPLE.md"
+run_rp prepare 1
+mkdir -p "$(PR_DIR).out"
+printf '📊 Guide — the new query() contract (about 5 min)\n' > "$(PR_DIR).out/review-guide.txt"
+guide_page
+run_rp collect 1
+run_rp compose-brief 1
+assert_out_contains 'type: "html", visibility: "private"}' 'a restricted guide is created private'
+assert_out_contains 'the viewers are \["ann@x.com","bob@x.com"\]' 'its people: the named one and everyone on the Desk'
+assert_out_contains 'set_artifact_sharing {id, visibility: "restricted", add_viewers:' 'then shared with them'
+assert_out_contains 'with no `shareUrl`: `📊 Visual guide for the human reviewer (private:' 'a page with no link gets the private line'
+run_rp abort 1 "reset"
+
 guide_setup guide_built
+printf '{"repo":"acme/widgets","visibility":"public"}\n' > "$WORK/repo.json"
 run_rp prepare 1
 mkdir -p "$(PR_DIR).out"
 printf -- '- 🟢 **Suggestion:** x (`src/alpha.ts:6`)\n' > "$(PR_DIR).out/doc-drift.txt"
@@ -2549,6 +2598,13 @@ run_rp compose-brief 1
 assert_out_contains '### Human Review Guide' 'a built guide gets its section in the skeleton'
 assert_out_contains 'only when your triage is `needs-human`' 'the section depends on the triage'
 assert_out_contains 'create_artifact {title: "PR #1 review guide", upload_ref: "<uploadRef>", folder_id: "<id>", type: "html", visibility: "public"}' 'a first guide is created in the folder'
+printf '{"repo":"acme/widgets","visibility":"private"}\n' > "$WORK/repo.json"
+run_rp compose-brief 1
+assert_out_contains 'type: "html", visibility: "private"}' 'a private repository with no review_guide key: the guide is created private'
+rm -f "$WORK/repo.json"
+run_rp compose-brief 1
+assert_out_contains 'type: "html", visibility: "private"}' 'no visibility read yet: private too'
+printf '{"repo":"acme/widgets","visibility":"public"}\n' > "$WORK/repo.json"
 assert_out_contains 'the folder named `PR review artifacts`' 'the brief names the artifact folder'
 assert_out_absent 'update_artifact \{id' 'no prior guide, no update'
 assert_out_contains 'guide 1 --id <id> --url <shareUrl>' 'the brief names the record step'

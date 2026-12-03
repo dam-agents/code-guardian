@@ -33,9 +33,12 @@ any other request is declined and recorded per [runbook.md](runbook.md) →
   what still works.
 - Safe defaults: anything that contacts people or publishes content defaults to
   **off** (`slack_notifications: disabled`, `definition_issues: disabled`);
-  the weekly trend artifact (`audit_trend: dam`) and the interface card
-  (`agent_manifest: dam`, whose scan blocks private values and credentials)
-  are the two exceptions. Slack stays strictly opt-in and never runs without
+  the weekly trend artifact, the review guide, the survey and benchmark pages
+  (`public` for a public repository, `private` for any other) and the
+  interface card (`agent_manifest: public`, whose scan blocks private values
+  and credentials) are the exceptions, and onboarding asks for each with its
+  meaning ([artifact.md](artifact.md) →
+  **Visibility**). Slack stays strictly opt-in and never runs without
   the recorded `enabled`.
 - `review_marker` semantics are immutable once used: no change may alter how
   the dedup marker is written or matched in a way that orphans past reviews.

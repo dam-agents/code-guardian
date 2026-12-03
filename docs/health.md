@@ -14,7 +14,7 @@ them on one page. No model call.
 hours.jsonl       # one row of counts per UTC hour, 90 days
 incidents.jsonl   # one row per monitor condition, 90 days
 status.json       # the state of each service at the last tick
-state.json        # the published dashboard: artifact_id, share_url, published_at, status_sig
+state.json        # the published dashboard: artifact_id, share_url, visibility, viewers, agent_viewers, published_at, status_sig
 schedules.json    # the last list_schedules answer, trimmed
 dashboard.html    # the last published page
 ```
@@ -84,7 +84,7 @@ counts — no DAM error text).
 - gate ticks and no session → nothing was due; with sessions not measured,
   gate ticks and no review.
 
-## Publish (`health_dashboard: dam`)
+## Publish (`health_dashboard` not `off`)
 
 - The monitor's pass publishes when `sig` differs from the `status_sig` of
   the last publish, or the last publish is 3 h old — never within 30 min of a
@@ -94,12 +94,24 @@ counts — no DAM error text).
   `list_schedules` for the schedules table (best-effort), then
   `update_artifact {id, content}` on the kept id — a new version under the same
   share URL — or `create_artifact {title: "<bot_display_name> health", type:
-  "html", visibility: "public"}` when no id is kept or the update answers
-  `not found`. Any other failure creates nothing and keeps the share URL.
+  "html", visibility: <health_dashboard>}` when no id is kept or the update
+  answers `not found`. Any other failure creates nothing and keeps the share
+  URL. A page whose visibility or viewer list is not the key's gets
+  `set_artifact_sharing` (a `restricted` page stays restricted unless the key
+  is `restricted` too); a changed key or list makes the publish due at once.
+  `state.json` keeps `agent_viewers`, the people the pass gave the page under
+  `restricted`: under `private` or `off` they are removed again with
+  `remove_viewers`, and the people the owner added stay. An answer with no
+  `visibility` under `private` gets `visibility: "private"`. A private page
+  keeps no share URL, so the alert DMs carry no link.
+  Under `off`, a kept page that is not private yet is made private once
+  ([artifact.md](artifact.md) → **Visibility**). A restricted page stays
+  restricted: the pass reports `status: "restricted"`, and only the people it
+  added lose the page.
 - Every request of the pass ends 15 s before the gate's budget; the schedules
   call runs only with 40 s left.
-- The page passes `redact_file` before the publish; its share URL is public
-  to anyone holding it (README → **Runtime requirements**).
+- The page passes `redact_file` before the publish; under `public` its share
+  URL opens it for anyone holding it.
 - Each publish logs a `health` event: `dashboard published → DAM <id>`, or
   `dashboard not published: <reason>` (warn).
 

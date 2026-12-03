@@ -563,7 +563,20 @@ verify_config '- audit_trend: gist,dam'
 run_verify
 assert_rc 1 'a removed surface fails'
 assert_out 'FAIL config-audit_trend' 'names the key'
-assert_out 'dam | off' 'carries the allowed values'
+assert_out 'public | restricted | private | off' 'carries the allowed values'
+
+new_case page_visibility_keys
+seed_home; seed_memory; seed_lessons
+verify_config '- review_guide: restricted' '- review_guide_viewers: ann@x.com, desk' '- health_dashboard: private' '- agent_manifest: dam'
+run_verify
+assert_rc 0 'the visibility values, a viewer list and the earlier dam pass'
+assert_out "ok   config-review_guide" 'the guide visibility is validated'
+assert_out "ok   config-review_guide_viewers" 'the viewer list is validated'
+assert_not_out 'warn config-keys' 'the viewer keys are known keys'
+verify_config '- review_guide: everyone' '- audit_trend_viewers: ann, desk'
+run_verify
+assert_out 'FAIL config-review_guide' 'an unknown visibility fails'
+assert_out 'FAIL config-audit_trend_viewers' 'a viewer that is no email fails'
 
 new_case artifact_targets_removed
 seed_home; seed_memory; seed_lessons

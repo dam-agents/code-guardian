@@ -416,13 +416,32 @@ A failure is not blocking: tell the operator to create it manually.
    - Triggers: `always` (every reviewed PR), `issue` (only a PR that names an
      issue it closes — the right trigger for `issue-fit`), or an extension
      list such as `.ts,.js` (`docs/skills.md` → **Triggers & file routing**).
-   - **The review guide row** — in the default set, **on**. Say it once with
-     the table, because the guide is public by link:
+   - **The review guide row** — in the default set, **on**. Who opens its
+     page is `review_guide` (`docs/artifact.md` → **Visibility**). Read the
+     target repository's visibility first (Step 0's `gh api` form), then ask:
 
-     > The default set includes **Human Review Guide**: when my review decides that a person must judge a PR, the review links a short visual guide — why a person is needed, the change on a project map, the decisions, the risks and the impact. I publish it to the DAM Artifact Library; anyone with its link can open it, and it shows code from the PR. Say "no guide" to drop the row.
+     > The default set includes **Human Review Guide**: when my review decides that a person must judge a PR, the review links a short visual guide — why a person is needed, the change on a project map, the decisions, the risks and the impact. It shows code from the PR, my findings and every reviewer's notes. Who may open it?
+     > - **public** — anyone who has the link, with no sign-in. The link goes into every review on GitHub and can be passed on.
+     > - **restricted** — only the people you name by email address, after they sign in. Say "everyone on the Desk" for all the people of my Desk.
+     > - **private** — only you, in the DAM app. The review names the page with no link until you share it there.
+     > - **off** — no guide.
 
-     The row is `| review-guide | <definition_repo> | always | Human Review Guide |`,
-     right after `issue-fit`. "No guide" → drop the row.
+     With a **private or internal** repository, start the question with this
+     line, in bold, and make `private` the default:
+
+     > ⚠️ **<github_repo> is private. A public page shows its code and review notes to anyone who has the link — also outside your organization, with no sign-in.**
+
+     A public repository → default `public`. Write `review_guide: <value>`,
+     and for `restricted` `review_guide_viewers: <emails>` (`desk` for
+     everyone on the Desk);
+     `off` also drops the row `| review-guide | <definition_repo> | always |
+     Human Review Guide |`, which otherwise goes right after `issue-fit`.
+     Every later page question (`survey_report`, `benchmark_report`,
+     `health_dashboard`) offers the same three values with the same meaning
+     and the same warning. `audit_trend` and `agent_manifest` are not asked:
+     write `audit_trend: public` and `agent_manifest: public` for a public
+     repository, `audit_trend: private` for any other, and name both in the
+     Step 7 report.
    - With the review guide row, **`guide_label`** — optional. Ask:
 
      > Do you want a label that asks for the review guide even when my review finds no need for a person? (Default: no label. Suggested name: `code-guardian:guide`.)
@@ -470,7 +489,8 @@ A failure is not blocking: tell the operator to create it manually.
     - **`benchmark_decision_rule`** — `cheapest_not_worse` (default, omits the
       key), `best_quality` or `cost_cap:<N>` (`docs/benchmark.md` →
       **Decision rule**).
-    - **`benchmark_report`** — `dam` (default) / `off`.
+    - **`benchmark_report`** — `public` / `private` / `off`, asked as the
+      review guide's page (Step 4 item 7).
     - Offer the optional `## Benchmark model prices` table (`docs/benchmark.md`
       → **Model prices**), `## Benchmark sufficiency` table
       (`docs/benchmark.md` → **Sufficiency by tier**) and `## Benchmark
@@ -498,11 +518,11 @@ A failure is not blocking: tell the operator to create it manually.
 
     > Once a week, in a quiet hour, I can read **one area of the repo as it stands** — not a diff — and report only the dangerous findings a diff cannot show: security holes, data loss and reachable failures. The history accumulates in one artifact; I never change code and never post on a PR. Turn it on?
 
-    **Yes** → `survey: enabled`, ask for the report surface (`survey_report`,
-    default `dam`) and register the schedule in Step 6e. Default off. With
-    `survey_report: dam`, ask:
+    **Yes** → `survey: enabled`, ask who opens the survey page
+    (`survey_report`, asked as the review guide's page in item 7) and register
+    the schedule in Step 6e. Default off. With `survey_report` not `off`, ask:
 
-    > The survey artifact is public to anyone with its URL. Shall it show the findings themselves — a disclosure of each weak point — or stay an index of areas and passes? Default: **index only**.
+    > Shall the survey page show the findings themselves — each security weak point with its code location — or stay an index of areas and passes? Under **public**, anyone who has its link reads them. Default: **index only**.
 
     Findings → `survey_report_findings: enabled`; otherwise omit.
 13. **Review cadence** — `active_hours`, `active_days`,
@@ -545,9 +565,10 @@ A failure is not blocking: tell the operator to create it manually.
     (`docs/channel-requests.md`).
 16. **`health_dashboard`** (`docs/health.md`). Ask:
 
-    > I keep 90 days of hourly technical history and a list of incidents. I can publish them as one health dashboard in the DAM Artifact Library, updated in place with no model call. Anyone with its link can open it. Turn it on?
+    > I keep 90 days of hourly technical history and a list of incidents. I can publish them as one health dashboard in the DAM Artifact Library, updated in place with no model call. Who may open it: **public** (anyone with the link, no sign-in), **restricted** (people you name, after sign-in), **private** (only you, in the DAM app), or **off**?
 
-    **Yes** → `health_dashboard: dam`; **no, or no reply** → omit the key.
+    The value as given, with item 7's warning for a private repository; **no
+    reply** → omit the key (`off`).
 
 Final shape:
 
@@ -582,17 +603,18 @@ Final shape:
 - guide_label: code-guardian:guide    # optional; the review guide is built and published whatever the triage
 - slack_notifications: enabled         # or: disabled
 - audit_report: enabled                # weekly health report; or: disabled
-- audit_trend: dam                     # weekly trend artifact surface: dam (default) | off
+- review_guide: private                # who opens the review guide: public | restricted | private | off; omit = private, public for a public repository
 - audit_infographic: enabled           # the report's numbers attached as one picture to its Slack post; omit = disabled
-- agent_manifest: dam                  # public interface card surface: dam (default) | off
+- audit_trend: private                 # who opens the weekly trend page: public | restricted | private | off; omit = private, public for a public repository
+- agent_manifest: public               # who opens the interface card: public (default) | restricted | private | off
 - definition_issues: disabled          # anonymous tracking issues on definition_repo; omit = disabled
 - channel_definition_prs: disabled     # draft definition PRs on a roster member's channel ask; omit = disabled
 - merge_ready_nudge: enabled           # one Slack line when an approved PR is ready to land; omit = disabled
 - shepherd_scope: needs_human          # reviewer nudges only for PRs that need a person; or: all; omit = needs_human
 - human_review_paths: migrations/*, src/auth/*   # sensitive files: a lead for the triage call, recorded; no auto-merge; omit = none
 - survey: enabled                      # weekly security pass over one area; omit = disabled
-- survey_report: dam                   # survey artifact surface: dam (default) | off
-- survey_report_findings: disabled     # findings on the public survey artifact; omit = disabled
+- survey_report: private               # who opens the survey page: public | restricted | private | off; omit = private, public for a public repository
+- survey_report_findings: disabled     # findings on the survey page; omit = disabled
 - survey_interval_days: 7              # floor between two passes; omit = 7
 - daily_brief: enabled                 # weekday Slack brief of merged PRs; omit = disabled
 - brief_language: Czech                # language of the brief; omit = English
@@ -601,11 +623,11 @@ Final shape:
 - benchmark_judge: claude-opus-5, gpt-5   # judge panel (two families) | auto | <model-id> | off = deterministic scoring only
 - benchmark_max_parallel: 8            # concurrent benchmark sub-agents; omit = 8
 - benchmark_decision_rule: cheapest_not_worse   # or: best_quality | cost_cap:<N>; omit = cheapest_not_worse
-- benchmark_report: dam                # accumulated-report surface: dam (default) | off
+- benchmark_report: private            # who opens the benchmark page: public | restricted | private | off; omit = private, public for a public repository
 - escalation_owner: alice              # only when slack_notifications: enabled
 - monitor_owner: dana                  # monitor alert DMs go here; omit = escalation_owner
 - monitor_slack_direct: enabled        # the monitor DMs its alerts itself, no model; omit = disabled
-- health_dashboard: dam                # health dashboard surface: dam | off (default)
+- health_dashboard: private            # who opens the health dashboard: public | restricted | private | off (default)
 - stall_alert_threshold: 4             # stalled reviews per 24h recorded as an incident; omit = 4; 0/off disables
 - review_anomaly_factor: 4             # a review metric over max(floor, N × its model's median) is recorded; omit = 4; 0/off disables
 - model_alert_threshold: 2             # runs ended on an API failure in one outage that alert; omit = 2; 0/off disables
@@ -854,8 +876,8 @@ with the verification result (the `PASS` line plus any warnings):
 Then write the first public interface card, the one every weekly audit keeps
 current (`docs/manifest.md` → **Write, check, publish**): write
 `work/manifest.json`, run `scripts/manifest-check.sh stamp` and `publish` until
-it prints `PASS`, publish it as the public artifact under
-`agent_manifest: dam`, and keep its id in `work/manifest-publish.json`. Under
+it prints `PASS`, publish it unless `agent_manifest: off`, and
+keep its id in `work/manifest-publish.json`. Under
 `agent_manifest: off`, keep the card in `work/` and publish nothing. No peer
 row exists yet: `work/PEERS.md` gets its first one when the operator gives a
 peer's link.

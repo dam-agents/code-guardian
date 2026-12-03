@@ -190,6 +190,37 @@ DEFAULT_HOST="${GH_HOST:-github.com}"
 refhost() { case "$1" in (*/*/*) printf '%s' "${1%%/*}";; (*) printf '%s' "$DEFAULT_HOST";; esac; }
 refslug() { case "$1" in (*/*/*) printf '%s' "${1#*/}";;  (*) printf '%s' "$1";; esac; }
 
+# A publish key's value (docs/artifact.md → Visibility): public | restricted |
+# private | off. `dam` is the earlier name of `public`; any other value
+# publishes nothing (`off`). Missing = <default>, except that a `public`
+# default is `private` unless the target repository is public by the last
+# read (work/repo.json); the interface card holds no code and stays public.
+pub_vis() { # <key> <default>
+  case "$(cfg "$1")" in
+    (public|dam) printf public;; (restricted|private) cfg "$1";; (*?) printf off;;
+    ('') if [ "$2" = public ] && [ "$1" != agent_manifest ] && [ "$(repo_vis_cached)" != public ]; then printf private
+         else printf '%s' "$2"; fi;;
+  esac
+}
+# The target repository's visibility as preflight last read it, or empty.
+repo_vis_cached() { jq -r '.visibility // empty' "${CONFIG%/*}/repo.json" 2>/dev/null; }
+# The viewers of a restricted page, as a JSON array: the emails of
+# `<key>_viewers`, where `desk` adds every email of the Desk's roster
+# (work/desk/PEOPLE.md) — lower case, unique, at most 100 (DAM's limit).
+pub_viewers() { # <key>
+  local raw; raw="$(cfg "${1}_viewers")"
+  { printf '%s\n' "$raw" | tr ',' '\n'
+    case ",$(printf '%s' "$raw" | tr -d ' ')," in
+      (*,desk,*) sed -nE 's/^\| *([^|@ ]+@[^| ]+) *\|.*/\1/p' "${WORK:-$HOME/work}/desk/PEOPLE.md" 2>/dev/null;;
+    esac
+  } | tr 'A-Z' 'a-z' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' \
+    | grep -E '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$' | sort -u | head -100 \
+    | jq -Rsc 'split("\n") | map(select(length > 0))'
+}
+# The publish keys and their defaults, `<key>=<default>` per word (`public`
+# reads as `private` for a repository that is not public: pub_vis).
+PUB_KEYS="review_guide=public audit_trend=public survey_report=public benchmark_report=public agent_manifest=public health_dashboard=off"
+
 # A repository's visibility: public | private | internal, else `unknown` when
 # the API gives no answer (docs/benchmark.md → **Isolation**, audit
 # work_repo_visibility).

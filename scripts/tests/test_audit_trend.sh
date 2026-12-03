@@ -45,7 +45,7 @@ printf -- '- audit_trend: off   # publishes nothing\n' > "$WORK/CONFIG.md"
 worklist 1 3 0 0 > "$WORK/audit/last-worklist.json"
 printf '{}\n' > "$WORK/extras.json"
 run_trend append "$WORK/audit" "$WORK/extras.json"
-assert_out_contains 'surfaces=off' 'an inline comment does not turn off into dam'
+assert_out_contains 'surfaces=off' 'an inline comment does not turn off into public'
 
 # --- append writes one week file and the derived TRENDS.md --------------------
 new_case trend_append
@@ -55,7 +55,14 @@ worklist 12 31 9 4 > "$WORK/audit/last-worklist.json"
 printf '{"ttfr_median_min":14,"model":"claude-opus-5","memory_lines":96}\n' > "$WORK/extras.json"
 run_trend append "$WORK/audit" "$WORK/extras.json"
 assert_out_contains 'trend 20' 'append prints the week delta line'
-assert_out_contains 'surfaces=dam' 'append reports the resolved publish surfaces'
+assert_out_contains 'surfaces=public' 'append reports the resolved visibility: dam reads as public'
+sed -i.bak '/^- audit_trend:/d' "$WORK/CONFIG.md"
+run_trend append "$WORK/audit" "$WORK/extras.json"
+assert_out_contains 'surfaces=private' 'a missing key with no repository visibility read yet is private'
+printf '{"repo":"acme/widgets","visibility":"public"}\n' > "$WORK/repo.json"
+run_trend append "$WORK/audit" "$WORK/extras.json"
+assert_out_contains 'surfaces=public' 'a missing key of a public repository is public'
+rm -f "$WORK/repo.json" "$WORK/CONFIG.md.bak"; price_config
 if [ "$(ls "$WORK/audit/weeks"/*.json 2>/dev/null | grep -c .)" = "1" ]; then
   printf 'ok   %s: one week file written\n' "$CASE"
 else printf 'FAIL %s: expected exactly one week file\n' "$CASE"; FAILED=1; fi

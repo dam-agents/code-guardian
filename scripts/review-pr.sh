@@ -51,11 +51,18 @@
 #                                          handling, trigger removal, stale-approval
 #                                          dismissal, done row, history, cleanup
 #   guide <n> --findings <file> [--kept]   the review guide (docs/artifact.md → Review
-#   guide <n> --id <id> --url <url>        guide): render the PR, its issue and every
+#   guide <n> --id <id> --url <url|private> guide): render the PR, its issue and every
 #   guide <n> --skipped <reason>           review note into the page (the built one, or with --kept
 #                                          the stored copy), then record the publish —
 #                                          the history marker, the stored copy and the
 #                                          `guide` event — or the skip
+#   guide-sharing <n> --id <id> --visibility <private|restricted>
+#                                          a guide published before, given the
+#                                          review_guide value by the audit or the
+#                                          direct session (docs/artifact.md →
+#                                          Visibility): `private` rewrites its
+#                                          history marker with no link,
+#                                          `restricted` records the change
 #   ci <n> [--sha <sha>]                  the check rollup for a reviewed SHA:
 #                                          whether it is terminal, which checks
 #                                          failed, and a file of evidence per
@@ -121,9 +128,9 @@ usage() { # the subcommand table of this file's header, verbatim
   sed -n '/^#   prepare /,/^#$/p' "$0" | sed -e '/^#$/d' -e 's/^# \{0,3\}//'
 }
 case " $* " in (*" -h "*|*" --help "*) usage; exit 0;; esac
-case "$CMD" in (prepare|step|guard|context|sweep|collect|delta|compose-brief|rapid|post|guide|ci|verify|abort|hold|release|row|progress|fix-start|fix-push|merge) ;;
+case "$CMD" in (prepare|step|guard|context|sweep|collect|delta|compose-brief|rapid|post|guide|guide-sharing|ci|verify|abort|hold|release|row|progress|fix-start|fix-push|merge) ;;
   (prune) printf 'review-pr.sh has no prune command. A prune is the procedure of docs/review-bookkeeping.md → Pruning; its row step is: review-pr.sh row <n> --delete\n' >&2; exit 2;;
-  (*) printf 'usage: %s prepare|step|guard|context|sweep|collect|delta|compose-brief|rapid|post|guide|ci|verify|abort|hold|release|row|progress|fix-start|fix-push|merge <pr-number> …\n' "$0" >&2; usage >&2; exit 2;; esac
+  (*) printf 'usage: %s prepare|step|guard|context|sweep|collect|delta|compose-brief|rapid|post|guide|guide-sharing|ci|verify|abort|hold|release|row|progress|fix-start|fix-push|merge <pr-number> …\n' "$0" >&2; usage >&2; exit 2;; esac
 case "$N" in (''|*[!0-9]*) printf '{"outcome":"error","error":"pr number missing or not numeric"}\n'; exit 0;; esac
 shift 2
 
@@ -187,6 +194,7 @@ case "$TRIG" in (label|review-request|both) ;; (*) TRIG=label;; esac
 PROGRESS="$(cfg review_progress)"; PROGRESS="${PROGRESS:-disabled}"
 HUMAN_PATHS="$(cfg human_review_paths | tr -d '`')"
 GUIDE_LABEL="$(cfg guide_label)"   # a person asks for the review guide (docs/artifact.md)
+REVIEW_GUIDE="$(pub_vis review_guide public)"   # public | private | off (docs/artifact.md → Visibility)
 # the review round from which no open 🔴 means APPROVE (docs/finding-form.md → approval bar)
 APPROVE_AFTER="$(cfg approve_after_rounds)"
 case "$APPROVE_AFTER" in (''|*[!0-9]*|0*) APPROVE_AFTER="";; esac
@@ -400,11 +408,14 @@ skill_kind() { # <skill> → guide | review
   else echo review; fi
 }
 # The guide published for this PR, from its history marker
-# `<!-- artifact-guide: <id> <sha7> <url> -->` → `<id> <sha7> <url>`, or empty.
+# `<!-- artifact-guide: <id> <sha7> <url> -->` → `<id> <sha7> <url>`, or empty;
+# <url> is `private` for a page with no link (docs/artifact.md → Visibility).
 guide_marker() {
-  sed -n 's/^<!-- artifact-guide: \([A-Za-z0-9_-]*\) \([0-9a-f]*\) \(https:[^ ]*\) -->$/\1 \2 \3/p' \
+  sed -nE 's/^<!-- artifact-guide: ([A-Za-z0-9_-]*) ([0-9a-f]*) (https:[^ ]*|private) -->$/\1 \2 \3/p' \
     "$WORK/reviews/pr-$N.md" 2>/dev/null | tail -1
 }
+# The guide section of a page with no link (docs/artifact.md → Visibility).
+guide_private_line() { printf "📊 Visual guide for the human reviewer (private: in the DAM Artifact Library of this agent's owner, who can share it)"; }
 # Why a guide page or a project diagram must not publish, or nothing when it
 # may: one file, no script, no remote load, links only into this PR's
 # repository (docs/artifact.md → Review guide). Both are model output built from
@@ -1499,6 +1510,8 @@ cmd_prepare() {
     [ "$status" = run ] && [ "$clone" != ok ] && status=clone-failed
     # a draft gets its review only: no guide page (docs/worklist.md)
     [ "$status" = run ] && [ "$kind" = guide ] && [ "$(ctx_get '.draft // false')" = true ] && status=draft
+    # review_guide: off — no guide page (docs/artifact.md → Visibility)
+    [ "$status" = run ] && [ "$kind" = guide ] && [ "$REVIEW_GUIDE" = off ] && status=off
     brief=""; copy=""
     if [ "$status" = run ]; then
       nrun=$((nrun+1)); copy="$PR_DIR"
@@ -2002,13 +2015,18 @@ cmd_compose_brief() {
   # skills: table order, sections only for the ones that ran (`collect`
   # decides ran vs skill-errored; before it, the routed status stands)
   local skills s st sec ran="" omitted="" skipped="" nskipped=0 stopped="" nstopped=0
-  local gskill="" gsec="" gstate="" gline="" ghtml="" gnone=""
+  local gskill="" gsec="" gstate="" gline="" ghtml="" gnone="" goff=""
   skills="$(skills_table_json)"
   while IFS= read -r s; do
     [ -n "$s" ] || continue
     st="$(jq -r --arg s "$s" '.[$s].status // "unknown"' "$CTX/skills.json" 2>/dev/null)"
     [ -f "$CTX/collect.json" ] && st="$(jq -r --arg s "$s" --arg d "$st" '.[$s].status // $d' "$CTX/collect.json" 2>/dev/null)"
     sec="$(printf '%s' "$skills" | jq -r --arg s "$s" '.[] | select(.skill==$s) | .section')"
+    # review_guide: off — no section; a guide published earlier goes private
+    if [ "$st" = off ]; then
+      case "$(guide_marker | cut -d' ' -f3)" in (''|private) ;; (*) goff="$(guide_marker | cut -d' ' -f1)";; esac
+      continue
+    fi
     # a guide skill posts its section only with a page to link (docs/skills.md
     # → Guide skills); with none, its audit line is its whole trace
     if [ "$st" = ran ] && [ "$(jq -r --arg s "$s" '.[$s].kind // "review"' "$CTX/collect.json" 2>/dev/null)" = guide ]; then
@@ -2152,6 +2170,12 @@ cmd_compose_brief() {
   local fh; fh="$(forced_human_path)"
   [ -n "$fh" ] && printf -- '- `%s` matches `human_review_paths`: weigh it in your triage call — `post` records the match as `triage.forced`, and a forced PR never auto-merges\n' "$fh"
   [ -n "$gskill" ] && guide_brief "$gskill" "$gsec" "$gstate" "$gline" "$ghtml"
+  if [ -n "$goff" ]; then
+    printf '\n## Review guide — off — docs/artifact.md → Visibility\n\n'
+    printf '`review_guide: off`: no guide section. The guide published for this PR before goes private:\n'
+    printf '1. `set_artifact_sharing {id: "%s", visibility: "private"}`. The tool not registered, or a refusal → leave the page as it is and go on.\n' "$goff"
+    printf '2. `cd "$HOME" && bash "$HOME/scripts/review-pr.sh" guide %s --id %s --url private` — the history marker.\n' "$N" "$goff"
+  fi
   # the payload lives in $CTX, which `post` deletes: the call runs from $HOME,
   # so the shell never stands in the directory it removes (docs/review.md step f)
   # a re-review posts the file `delta` annotated, a first review its own list
@@ -2185,7 +2209,8 @@ guide_brief() { # <skill> <section> <built|kept|refresh> <line> <html>
     printf 'Your `meta.json` triage decides. `quick-check` → drop the `### %s` section and publish nothing. `needs-human` →\n' "$sec"
   fi
   if [ "$g" = kept ] && [ ! -s "$store" ]; then
-    printf '1. The section is the single line: `📊 [Visual guide for the human reviewer](%s) — at %s: %s`\n' "$gurl" "$gsha" "$judge"
+    if [ "$gurl" = private ]; then printf '1. The section is the single line: `%s — at %s: %s`\n' "$(guide_private_line)" "$gsha" "$judge"
+    else printf '1. The section is the single line: `📊 [Visual guide for the human reviewer](%s) — at %s: %s`\n' "$gurl" "$gsha" "$judge"; fi
     printf '2. Nothing to publish or record: no stored copy to refresh.\n'
     return 0
   fi
@@ -2195,17 +2220,20 @@ guide_brief() { # <skill> <section> <built|kept|refresh> <line> <html>
     "$n" "${ff##*/}" "$N" "$ff" "$([ "$g" != built ] && printf ' --kept')"; n=$((n+1))
   printf '%s. `create_artifact_upload_url {file_name: "pr-%s-guide.html"}` → `{url, uploadRef}`, then\n   `curl -sS -f -X PUT -H '"'"'Content-Type: text/html'"'"' --data-binary @<html> '"'"'<url>'"'"'`\n' "$n" "$N"; n=$((n+1))
   printf '%s. `list_artifact_folders` → the folder named `PR review artifacts`; when none, `create_artifact_folder {name: "PR review artifacts"}`. Its `id` is the `folder_id` below; a failing folder call → publish without it.\n' "$n"; n=$((n+1))
+  local cvis="$REVIEW_GUIDE" vw=""; [ "$cvis" = restricted ] && { cvis=private; vw="$(pub_viewers review_guide)"; }
   if [ -n "$gid" ]; then
-    printf '%s. `update_artifact {id: "%s", upload_ref: "<uploadRef>", folder_id: "<id>"}` — a new version behind the same link `%s`, which also moves a guide published outside the folder. An update that fails because the artifact is gone → `create_artifact` as for a first guide.\n' "$n" "$gid" "$gurl"
+    printf '%s. `update_artifact {id: "%s", upload_ref: "<uploadRef>", folder_id: "<id>"}` — a new version of the same artifact, which also moves a guide published outside the folder. An update that fails because the artifact is gone → `create_artifact` as for a first guide.\n' "$n" "$gid"
   else
-    printf '%s. `create_artifact {title: "PR #%s review guide", upload_ref: "<uploadRef>", folder_id: "<id>", type: "html", visibility: "public"}` → `id`, `shareUrl`.\n' "$n" "$N"
+    printf '%s. `create_artifact {title: "PR #%s review guide", upload_ref: "<uploadRef>", folder_id: "<id>", type: "html", visibility: "%s"}` → `id`, `shareUrl`.\n' "$n" "$N" "$cvis"
   fi; n=$((n+1))
-  printf '%s. `cd "$HOME" && bash "$HOME/scripts/review-pr.sh" guide %s --id <id> --url <shareUrl>` — the history marker, the stored copy and the `guide` event.\n' "$n" "$N"; n=$((n+1))
-  if [ "$g" != built ]; then
-    printf '%s. The section is the single line: `📊 [Visual guide for the human reviewer](<shareUrl>) — at %s: %s`\n' "$n" "$gsha" "$judge"
+  if [ -n "$vw" ]; then
+    printf '%s. `review_guide: restricted` — the viewers are %s. Unless the answer above is `restricted` with exactly these `viewers`: `set_artifact_sharing {id, visibility: "restricted", add_viewers: <the list but not in its viewers>, remove_viewers: <its viewers but not in the list>}` (omit an empty array). The page and its link then open only for these people, after they sign in.\n' "$n" "$vw"
   else
-    printf '%s. The section is the single line: `📊 [Visual guide for the human reviewer](<shareUrl>) — %s`\n' "$n" "$judge"
-  fi
+    printf '%s. The answer'"'"'s `visibility` is not `%s` → `set_artifact_sharing {id, visibility: "%s"}`; a `restricted` page only the owner opens up or closes, in the DAM app: leave it and name it in your report.\n' "$n" "$REVIEW_GUIDE" "$REVIEW_GUIDE"
+  fi; n=$((n+1))
+  printf '%s. `cd "$HOME" && bash "$HOME/scripts/review-pr.sh" guide %s --id <id> --url <shareUrl>` — the `shareUrl` of the last answer; `--url private` when it has none. This writes the history marker, the stored copy and the `guide` event.\n' "$n" "$N"; n=$((n+1))
+  printf '%s. The section is the single line: `📊 [Visual guide for the human reviewer](<shareUrl>) — %s%s`; with no `shareUrl`: `%s — %s%s`\n' "$n" \
+    "$([ "$g" != built ] && printf 'at %s: ' "$gsha")" "$judge" "$(guide_private_line)" "$([ "$g" != built ] && printf 'at %s: ' "$gsha")" "$judge"
   printf 'A step that fails → drop the section, `review-pr.sh guide %s --skipped skill-errored`, and post the review without the guide.\n' "$N"
 }
 
@@ -2677,7 +2705,7 @@ cmd_post() {
   # (docs/artifact.md → Review guide).
   [ "$(ctx_get '.guide_owed // false')" = true ] || [ "$(ctx_get '.draft // false')" = true ] \
     || [ "$(printf '%s' "$mj" | jq -r '.triage.class // ""' 2>/dev/null)" != needs-human ] \
-    || ! jq -e 'any(.[]; (.kind // "review") == "guide")' "$CTX/skills.json" >/dev/null 2>&1 \
+    || ! jq -e 'any(.[]; (.kind // "review") == "guide" and .status != "off")' "$CTX/skills.json" >/dev/null 2>&1 \
     || [ -f "$CTX/guide.recorded" ] \
     || grep -qF '📊 [Visual guide for the human reviewer](' "$CTX/body.posted.md" 2>/dev/null \
     || printf '<!-- guide-owed -->\n' >> "$WORK/reviews/pr-$N.md"
@@ -3035,6 +3063,8 @@ cmd_guide() {
     esac
   done
   s="$(jq -r 'to_entries[] | select(.value.kind == "guide") | .key' "$CTX/collect.json" 2>/dev/null | head -1)"
+  # review_guide: off — the guide skill did not run; its page is made private
+  [ -n "$s" ] || [ "$url" != private ] || s="$(jq -r 'to_entries[] | select(.value.kind == "guide") | .key' "$CTX/skills.json" 2>/dev/null | head -1)"
   [ -n "$s" ] || fail "no guide skill ran for this PR — run collect first"
   store="$WORK/reviews/pr-artifacts/pr-$N.guide.html"
   if [ -n "$findings" ]; then
@@ -3064,7 +3094,7 @@ cmd_guide() {
     out "$(jq -nc --arg r "$skipped" '{outcome:"skipped", reason:$r}')"
   fi
   printf '%s' "$id" | grep -qE '^[A-Za-z0-9_-]+$' || fail "--id must be the DAM artifact id"
-  printf '%s' "$url" | grep -qE '^https://[^[:space:]<>"]+$' || fail "--url must be the https share URL"
+  printf '%s' "$url" | grep -qE '^(https://[^[:space:]<>"]+|private)$' || fail "--url must be the https share URL, or private for a page with none"
   case "$url" in (*--*) fail "--url must not hold --";; esac
   sha7="$(ctx_get '.head_sha' | cut -c1-7)"
   # a kept guide refreshed only its findings: the marker keeps the SHA the
@@ -3074,7 +3104,9 @@ cmd_guide() {
   [ -f "$f" ] || printf '# PR #%s: %s\n\n## PR-local overrides\n\n' "$N" "$(ctx_get '.title')" > "$f"
   tmp="$f.guide.$$"
   { head -1 "$f"; printf '<!-- artifact-guide: %s %s %s -->\n' "$id" "$sha7" "$url"
-    tail -n +2 "$f" | grep -v '^<!-- artifact-guide: '; } > "$tmp" && mv "$tmp" "$f" \
+    # a guide with a link, published under restricted, was given its people
+    case "$url:$REVIEW_GUIDE" in (https*:restricted) printf '<!-- artifact-guide-shared: %s restricted -->\n' "$id";; esac
+    tail -n +2 "$f" | grep -v '^<!-- artifact-guide\(-shared\)\{0,1\}: '; } > "$tmp" && mv "$tmp" "$f" \
     || { rm -f "$tmp"; fail "the history marker was not written"; }
   # the published page, kept so a later round that keeps the guide can refresh
   # its findings block (docs/artifact.md → Review guide)
@@ -3086,8 +3118,31 @@ cmd_guide() {
   fi
   red="$(jq -r --arg s "$s" '.[$s].redactions // 0' "$CTX/collect.json" 2>/dev/null)"
   : > "$CTX/guide.recorded"
-  logev info guide "PR #$N: $s published → DAM $id, ${red:-0} redacted"
+  if [ "$url" = private ] && [ ! -s "$page" ]; then logev info guide "PR #$N: guide made private → DAM $id"
+  else logev info guide "PR #$N: $s published → DAM $id, ${red:-0} redacted"; fi
   out "$(jq -nc --arg i "$id" --arg u "$url" --arg h "$sha7" '{outcome:"recorded", id:$i, url:$u, sha:$h}')"
+}
+
+# A guide published before, given the review_guide value away from any round
+# of its PR (docs/artifact.md → Visibility): after `set_artifact_sharing`
+# answered, `private` rewrites the marker with no link, so no review, nudge or
+# report links the page again; `restricted` records that the page has its people.
+cmd_guide_sharing() {
+  local id="" vis="" f tmp m
+  while [ $# -gt 0 ]; do
+    case "$1" in (--id) id="${2:-}"; shift 2;; (--visibility) vis="${2:-}"; shift 2;; (*) fail "unknown argument $1";; esac
+  done
+  case "$vis" in (private|restricted) ;; (*) fail "--visibility takes private or restricted";; esac
+  m="$(guide_marker)"
+  [ -n "$m" ] && [ "$(printf '%s' "$m" | cut -d' ' -f1)" = "$id" ] || fail "--id is not the guide recorded for PR #$N"
+  f="$WORK/reviews/pr-$N.md"; tmp="$f.guide.$$"
+  { head -1 "$f"
+    if [ "$vis" = private ]; then printf '<!-- artifact-guide: %s %s private -->\n' "$id" "$(printf '%s' "$m" | cut -d' ' -f2)"
+    else printf '<!-- artifact-guide: %s -->\n<!-- artifact-guide-shared: %s restricted -->\n' "$m" "$id"; fi
+    tail -n +2 "$f" | grep -v '^<!-- artifact-guide\(-shared\)\{0,1\}: '; } > "$tmp" && mv "$tmp" "$f" \
+    || { rm -f "$tmp"; fail "the history marker was not written"; }
+  logev info guide "PR #$N: guide made $vis → DAM $id"
+  out "$(jq -nc --arg i "$id" --arg v "$vis" '{outcome:"recorded", id:$i, visibility:$v}')"
 }
 
 cmd_ci() {
@@ -3322,7 +3377,7 @@ case "$CMD" in
   (prepare) cmd_prepare "$@";; (step) cmd_step "$@";; (guard) cmd_guard "$@";;
   (context) cmd_context "$@";; (sweep) cmd_sweep "$@";;
   (collect) cmd_collect "$@";; (delta) cmd_delta "$@";; (compose-brief) cmd_compose_brief "$@";;
-  (rapid) cmd_rapid "$@";; (post) cmd_post "$@";; (guide) cmd_guide "$@";; (ci) cmd_ci "$@";; (verify) cmd_verify;;
+  (rapid) cmd_rapid "$@";; (post) cmd_post "$@";; (guide) cmd_guide "$@";; (guide-sharing) cmd_guide_sharing "$@";; (ci) cmd_ci "$@";; (verify) cmd_verify;;
   (abort) cmd_abort "$@";; (hold) cmd_hold;; (release) cmd_release;; (row) cmd_row "$@";; (progress) cmd_progress "$@";;
   (fix-start) cmd_fix_start "$@";; (fix-push) cmd_fix_push "$@";;
   (merge) cmd_merge "$@";;

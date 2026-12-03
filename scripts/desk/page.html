@@ -1877,16 +1877,17 @@
   .cg-set:last-child { border-bottom: 0; } .cg-set > div:first-child { display: grid; gap: 2px; min-width: 0; }
   .cg-set-in { display: inline-flex; gap: 8px; align-items: center; } .cg-set-in input { width: auto; padding: 4px 8px; height: 26px; font-size: var(--fs-meta); }
   .cg-bad { font-size: var(--fs-meta); color: var(--bad); }
+  .cg-vis { font-size: var(--fs-meta); color: var(--muted); } .cg-vis-h { display: grid; gap: 4px; margin: -4px 0 12px 20px; }
+  .cg-leak { margin: 4px 0 0; padding: 8px 12px; border-left: 3px solid var(--bad); border-radius: var(--r-sm); background: var(--bad-soft); color: var(--bad); font-size: var(--fs-meta); font-weight: 600; }
+  .cg-viewers { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; } .cg-viewers .chip { display: inline-flex; align-items: center; gap: 4px; }
+  .cg-x { border: 0; background: none; padding: 0 2px; color: var(--muted); cursor: pointer; font: inherit; } .cg-x:hover { color: var(--bad); }
+  .cg-viewers-add { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; } .cg-viewers-add input { width: 240px; max-width: 100%; flex: none; }
+  .cg-set > div:first-child { flex: 1 1 320px; }
+  .cg-leak-all { margin: 12px 0; padding: 12px 16px; border: 1px solid var(--bad); border-radius: var(--radius); background: var(--bad-soft); color: var(--bad); }
+  .cg-leak-all b { display: block; margin-bottom: 4px; }
   .ask-about { margin: 0; padding: 8px 12px; border-radius: var(--r-md); background: var(--info-soft); font-size: var(--fs-meta); }
   /* Settings: one page. The week strip, then the checks grouped by when they run, each row opening in place. */
   .cg-settings { max-width: var(--content-w); }
-  .cg-week { display: grid; gap: 4px; margin: 16px 0 8px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: var(--fs-meta); }
-  .cg-wk-h, .cg-wk-r { display: grid; grid-template-columns: minmax(120px, 180px) repeat(7, minmax(0, 1fr)) 48px; gap: 4px; align-items: center; }
-  .cg-wk-h span { color: var(--muted); text-align: center; } .cg-wk-h span.today { color: var(--ink); font-weight: 600; }
-  .cg-wk-r .anchor { text-align: left; justify-self: start; }
-  .cg-wk-r i { display: block; height: 8px; border-radius: 2px; background: var(--soft); } .cg-wk-r i.on { background: var(--accent); } .cg-wk-r i.today { box-shadow: 0 0 0 1px var(--line); }
-  .cg-wk-r .cg-wk-all { grid-column: 2 / span 7; color: var(--muted); padding: 0 4px; border-radius: 2px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
-  .cg-wk-r > .k:last-child { text-align: right; }
   .cg-grp { margin-top: 24px; } .cg-grp > h3 { margin: 0 0 4px; font-size: var(--fs-meta); font-weight: 600; color: var(--muted); }
   .cg-mod { border-bottom: 1px solid var(--line); } .cg-grp > .cg-mod:first-of-type { border-top: 1px solid var(--line); }
   .cg-mod-h { display: flex; align-items: center; gap: 12px; min-height: 48px; }
@@ -1964,7 +1965,7 @@
   .cg-job b { font-weight: 600; } .cg-job .k { color: var(--muted); } .cg-job p { margin: 4px 0 0; color: var(--ink); white-space: pre-line; }
   .cg-job[data-s="done"] { --c: var(--approved); } .cg-job[data-s="failed"] { --c: var(--closed); }
   .cg-job .spin { flex: none; }
-  /* Settings → People: who may do what. */
+  /* People: who may do what. */
   .cg-people { display: grid; gap: 4px; }
   .cg-person { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); font-size: var(--fs-ui); }
   .cg-person .e { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -2077,7 +2078,7 @@
     <button class="btn primary" id="ask-review" type="button" title="[Opens a dialog] Ask Code Guardian to review a pull request now, or to review it again">+ Review a PR</button>
     <div class="grow"></div>
     <div class="search"><input class="goto" id="goto" type="search" placeholder="Search, or #1234, R-12, F-3" role="combobox" aria-expanded="false" aria-controls="hits" aria-label="Search pull requests, findings, reviews, runs and pages: words, a PR's number like #1234, a review's like R-12, a finding's like F-3" autocomplete="off" spellcheck="false" /><div id="hits" role="listbox" hidden></div></div>
-    <details class="more me-menu"><summary class="me" id="me" aria-label="Your menu"></summary><div class="menu"><div class="me-who" id="me-who"></div><button class="btn" id="settings" type="button" data-tab="settings" title="When Code Guardian runs, what it follows, and who may do what">⚙ Settings</button><button class="btn" id="help" type="button" data-tab="guide" title="How Code Guardian works, tab by tab">? How it works</button><button class="btn" id="theme" type="button"></button></div></details>
+    <details class="more me-menu"><summary class="me" id="me" aria-label="Your menu"></summary><div class="menu"><div class="me-who" id="me-who"></div><button class="btn" id="settings" type="button" data-tab="settings" title="When Code Guardian runs and what it follows">⚙ Settings</button><button class="btn" id="people" type="button" data-tab="people" title="Who may do what on this Desk">👥 People</button><button class="btn" id="help" type="button" data-tab="guide" title="How Code Guardian works, tab by tab">? How it works</button><button class="btn" id="theme" type="button"></button></div></details>
     <details class="more bell" id="bell"><summary id="bell-btn" aria-label="Notifications" title="Notifications: what happened lately"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg><span class="badge" id="bell-count" hidden></span></summary><div class="menu notes" id="notes" role="dialog" aria-label="Notifications"></div></details>
   </header>
   <div class="banners" id="banners"></div>
@@ -2113,7 +2114,7 @@
 const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide of #\d{1,7}|fix the findings of #\d{1,7}|dismiss F-\d{1,6} as (?:false-positive|wont-fix|by-design|duplicate)|reopen F-\d{1,6}|look into S-\d{1,6}|run (?:audit|survey|benchmark|monitor|brief) now|republish (?:guide:\d{1,7}|health|manifest|trends|survey|benchmark))$/;
 
   // ---------- words people read (docs/desk.md → Writing on the Desk) ----------
-  const TABS = { prs: "Pull requests", findings: "Findings", runs: "Runs", pages: "Pages", health: "Health", learnings: "Learnings", settings: "Settings", guide: "How it works" };
+  const TABS = { prs: "Pull requests", findings: "Findings", runs: "Runs", pages: "Pages", health: "Health", learnings: "Learnings", settings: "Settings", people: "People", guide: "How it works" };
   // A verdict as people say it, and the ink of its state: pass, fail, look, blocked, running, none.
   const VERDICT = { APPROVE: ["Approved", "pass"], REQUEST_CHANGES: ["Changes requested", "fail"], COMMENT: ["Commented", "look"], RAPID: ["Rapid review", "look"] };
   const verdictOf = (v) => VERDICT[v] || ["Not reviewed yet", "none"];
@@ -2246,7 +2247,7 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
       [["pages"]]]
       .map((g) => g.map((t) => (t[0] === "pages" ? pagesMenu() : tab(t))).join("")).join(sep);
     const nav = $("#nav"); if (nav.drawn !== html) keepFocus(nav, () => { nav.innerHTML = html; nav.drawn = html; });
-    $("#help").setAttribute("aria-current", String(S.tab === "guide")); $("#settings").setAttribute("aria-current", String(S.tab === "settings"));
+    $("#help").setAttribute("aria-current", String(S.tab === "guide")); $("#settings").setAttribute("aria-current", String(S.tab === "settings")); $("#people").setAttribute("aria-current", String(S.tab === "people"));
   }
   function renderBanners() {
     const out = [];
@@ -2290,10 +2291,10 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
   function renderList() { keepFocus($("#list"), () => { renderListRows(); applyRowFilter(); }); }
   function renderListRows() {
     const list = $("#list");
-    $("#main").classList.toggle("wide", S.tab === "guide" || S.tab === "settings" || S.tab === "pages" || S.item === "page:health");
+    $("#main").classList.toggle("wide", S.tab === "guide" || S.tab === "settings" || S.tab === "people" || S.tab === "pages" || S.item === "page:health");
     const view = [S.tab, S.prPage, S.prFilter, S.youFilter, S.fPage, S.fFilter, S.rvPage, S.rvFilter, S.runPage, S.runFilter, S.pgPage, S.hPage, S.lPage].join("|");
     if (S.listView !== view) { S.listView = view; S.listLimit = LIST_PAGE; }
-    if (S.tab === "guide" || S.tab === "settings") { list.innerHTML = ""; list.drawn = ""; return; }
+    if (S.tab === "guide" || S.tab === "settings" || S.tab === "people") { list.innerHTML = ""; list.drawn = ""; return; }
     let head = "", rows = [], empty = "Nothing here.";
     if (S.tab === "prs") {
       head = pages("prPage", [["open", "Open", prs().filter(PR_PAGE.open).length, "Every open pull request Code Guardian follows"], ["you", "Needs you", prs().filter(needsYou).length, "A person's move: a human review, a re-review of new commits, or a merge"], ["closed", "Closed", prs().filter(PR_PAGE.closed).length, "Merged or closed pull requests of the last 180 days"]])
@@ -2796,14 +2797,11 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
   }
 
   // ---------- Settings: when it runs, what it follows, the setup, the people ----------
-  const DAYN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const cronDays = (c) => { const dow = String(c || "").split(/\s+/)[4]; if (!dow || dow === "*") return [0, 1, 2, 3, 4, 5, 6]; if (/^\d$/.test(dow)) return [+dow]; const m = /^(\d)-(\d)$/.exec(dow); return m ? Array.from({ length: +m[2] - +m[1] + 1 }, (_, k) => +m[1] + k) : []; };
-  const cronWords = (c) => { const [mi, h] = String(c || "").split(/\s+/); if (/^\*\/\d+$/.test(mi)) return `${mi.slice(2)} min`; if (/^\d+-\d+$/.test(h)) return `${h.replace("-", "–")} h`; if (/^\d+$/.test(h)) return `${h.padStart(2, "0")}:${mi.padStart(2, "0")}`; return c; };
-  // Settings (docs/desk.md → Settings), as Quality Inspector's: the week at a glance, then what Code
+  // Settings (docs/desk.md → Settings), as Quality Inspector's: what Code
   // Guardian does, grouped by when; a row opens in place with its settings. The page's owner — the
   // operator — changes them at once; anyone else sees what is set.
-  const SET_GROUPS = [["pr", "With each pull request"], ["merge", "Help to merge"], ["slack", "Slack and reminders"], ["week", "Each week"], ["health", "Its own health"]];
-  const VAL_WORD = { enabled: "On", disabled: "Off", off: "Off", dam: "Publish", label: "The label", "review-request": "A review request", both: "Both", collaborators: "Collaborators", anyone: "Anyone", needs_human: "Needs a person", all: "Every PR", squash: "Squash", merge: "Merge", rebase: "Rebase", info: "Normal", debug: "Debug" };
+  const SET_GROUPS = [["pr", "With each pull request"], ["merge", "Help to merge"], ["slack", "Slack and reminders"], ["week", "Each week"], ["ask", "When the operator asks"], ["health", "Its own health"]];
+  const VAL_WORD = { enabled: "On", disabled: "Off", off: "Off", public: "Public", restricted: "People", private: "Private", dam: "Public", label: "The label", "review-request": "A review request", both: "Both", collaborators: "Collaborators", anyone: "Anyone", needs_human: "Needs a person", all: "Every PR", squash: "Squash", merge: "Merge", rebase: "Rebase", info: "Normal", debug: "Debug" };
   const isOwner = () => !!S.me?.owner;
   const SK = () => D().settings?.keys || {};
   const setTip = (what) => isOwner() ? `Sets it to ${what}; it applies from the next run` : "Only the operator, the owner of this page, changes it";
@@ -2815,31 +2813,62 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
     if (v.type === "fixed" || !isOwner()) return `<code>${esc(v.value || "not set")}</code>`;
     return `<span class="cg-set-in"><input data-kept data-set="${esc(k)}" value="${esc(v.value)}" aria-label="${esc(v.label || k)}" size="${v.type === "text" ? 24 : 6}" ${v.type === "text" ? "" : `inputmode="numeric"`}/><button type="button" class="btn small" data-set-go title="Saves it; it applies from the next run">Change</button></span>`;
   }
+  // A publish key: what its value means for who opens the page, and the warning at a public page of a
+  // private repository (docs/artifact.md → Visibility).
+  const repoClosed = () => ["private", "internal"].includes(D().settings?.repo?.visibility);
+  const leakText = () => `${D().settings?.repo?.name || "This repository"} is ${D().settings.repo.visibility}, but this page is public: anyone who has its link reads that repository's code and review notes there, with no sign-in — also a person outside your organisation the link was passed to. Choose Private or Off.`;
+  function visNote(v, k) {
+    if (!v?.pub) return "";
+    return `<span class="cg-vis">${esc(D().settings?.visibility?.[v.value] || "")}</span>${v.value === "public" && !v.card && repoClosed() ? `<span class="cg-leak" role="alert">⚠ ${esc(leakText())}</span>` : ""}${v.value === "restricted" ? viewersEd(`${k}_viewers`) : ""}`;
+  }
+  // A restricted page's people: emails, and `desk` for everyone on this Desk's roster.
+  const viewersOf = (k) => String(SK()[k]?.value || "").split(",").map((x) => x.trim()).filter(Boolean);
+  function viewersEd(k) {
+    const xs = viewersOf(k), n = D().settings?.desk_people || 0, own = isOwner();
+    const chip = (x) => `<span class="chip">${esc(x === "desk" ? `Everyone on this Desk (${plural(n, "person", "people")})` : x)}${own ? ` <button type="button" class="cg-x" data-viewer-rm="${esc(`${k}|${x}`)}" aria-label="Remove ${esc(x === "desk" ? "everyone on this Desk" : x)}">×</button>` : ""}</span>`;
+    return `<div class="cg-viewers">${xs.length ? xs.map(chip).join("") : `<span class="k">Nobody yet: only you open the page.</span>`}</div>`
+      + (own ? `<div class="cg-viewers-add"><input type="email" maxlength="200" placeholder="name@example.com" data-viewer-in="${esc(k)}" aria-label="Email of a person who may open the page" /><button type="button" class="btn small" data-viewer-add="${esc(k)}">Add</button>${xs.includes("desk") ? "" : `<button type="button" class="btn small" data-viewer-desk="${esc(k)}" title="Everyone on this Desk's People list, also the people added there later">Add everyone on this Desk</button>`}</div>` : "");
+  }
+  document.addEventListener("click", guard(async (e) => {
+    const b = e.target.closest?.("[data-viewer-rm], [data-viewer-add], [data-viewer-desk]"); if (!b || !isOwner()) return;
+    e.preventDefault();
+    const k = b.dataset.viewerRm?.split("|")[0] || b.dataset.viewerAdd || b.dataset.viewerDesk, xs = viewersOf(k);
+    if (b.dataset.viewerRm) { const x = b.dataset.viewerRm.slice(k.length + 1); return writeSetting(k, xs.filter((y) => y !== x).join(", ")); }
+    if (b.dataset.viewerDesk) return writeSetting(k, [...xs, "desk"].join(", "));
+    const inp = b.parentElement.querySelector("[data-viewer-in]"), v = inp.value.trim().toLowerCase();
+    if (!/^[^@\s,]+@[^@\s,]+\.[^@\s,]+$/.test(v)) { toast("Write one email address."); inp.focus(); return; }
+    if (xs.includes(v)) { toast(`${v} is already on the list.`); return; }
+    if (xs.length >= 100) { toast("A page takes at most 100 people."); return; }
+    return writeSetting(k, [...xs, v].join(", "));
+  }));
+  function leakBanner() {
+    if (!repoClosed()) return "";
+    const pubs = Object.values(SK()).filter((v) => v.pub && !v.card && v.value === "public").map((v) => v.label);
+    return pubs.length ? `<div class="cg-leak-all" role="alert"><b>⚠ Public pages of a ${esc(D().settings.repo.visibility)} repository</b>${esc(pubs.join(", "))}: anyone who has a link opens these pages with no sign-in, and they show the repository's code and review notes. Set each to Private or Off below.</div>` : "";
+  }
   function setRow(k) {
     const v = SK()[k]; if (!v) return "";
     const hint = [v.type === "int" || v.type === "int_off" ? `${v.min}–${v.max}${v.type === "int_off" ? " or off" : ""}` : "", v.def != null && v.def !== "" && String(v.def) !== String(v.value) ? `default ${VAL_WORD[v.def] || v.def}` : ""].filter(Boolean).join(" · ");
-    return `<div class="cg-set"><div><b>${esc(v.label || human(k))}</b>${v.about ? `<span class="cg-about">${esc(v.about)}</span>` : ""}${hint ? `<span class="k">${esc(hint)}</span>` : ""}${v.invalid ? `<span class="cg-bad">CONFIG.md holds “${esc(v.raw)}”, which is not allowed: the default applies.</span>` : ""}</div>${setCtl(k, v)}</div>`;
+    return `<div class="cg-set"><div><b>${esc(v.label || human(k))}</b>${v.about ? `<span class="cg-about">${esc(v.about)}</span>` : ""}${hint ? `<span class="k">${esc(hint)}</span>` : ""}${v.invalid ? `<span class="cg-bad">CONFIG.md holds “${esc(v.raw)}”, which is not allowed: the default applies.</span>` : ""}${visNote(v, k)}</div>${setCtl(k, v)}</div>`;
   }
-  const featOn = (f) => !f.switch || SK()[f.switch]?.value === "enabled";
+  const featOn = (f) => (!f.needs || SK()[f.needs]?.value === "enabled") && (!f.switch || !["disabled", "off"].includes(SK()[f.switch]?.value));
+  const needsOff = (f) => !!f.needs && SK()[f.needs]?.value !== "enabled";
   function featRow(f) {
     const open = S.openMods.has(f.id), on = featOn(f), sw = f.switch && SK()[f.switch];
     const facts = f.keys.map((k) => SK()[k]).filter((v) => v && v.type !== "fixed" && v.type !== "text" && v.type !== "switch").slice(0, 2).map((v) => `${(v.label || "").toLowerCase()}: ${VAL_WORD[v.value] || v.value}`).join(" · ");
-    return `<div class="cg-mod${open ? " open" : ""}${on ? "" : " off"}" id="mod-${esc(f.id)}"><div class="cg-mod-h"><button type="button" class="cg-mod-t" data-mod="${esc(f.id)}" aria-expanded="${open}"${f.keys.length ? "" : " disabled"}><span class="chev" aria-hidden="true">${f.keys.length ? "›" : ""}</span><b>${esc(f.title)}</b>${facts ? `<span class="k">${esc(facts)}</span>` : ""}<span class="cg-about">${esc(f.about)}</span></button>${sw ? setCtl(f.switch, sw) : `<span class="k">Always on</span>`}</div>`
+    return `<div class="cg-mod${open ? " open" : ""}${on ? "" : " off"}" id="mod-${esc(f.id)}"><div class="cg-mod-h"><button type="button" class="cg-mod-t" data-mod="${esc(f.id)}" aria-expanded="${open}"${f.keys.length ? "" : " disabled"}><span class="chev" aria-hidden="true">${f.keys.length ? "›" : ""}</span><b>${esc(f.title)}</b>${facts ? `<span class="k">${esc(facts)}</span>` : ""}<span class="cg-about">${esc(f.about)}${needsOff(f) ? ` Needs ${esc(SK()[f.needs]?.label || human(f.needs))}, which is off.` : ""}</span></button>${sw ? setCtl(f.switch, sw) : `<span class="k">${needsOff(f) ? "Off" : "Always on"}</span>`}</div>${sw?.pub ? `<div class="cg-vis-h">${visNote(sw, f.switch)}</div>` : ""}`
       + (open && f.keys.length ? `<div class="cg-mod-b">${f.keys.map(setRow).join("")}</div>` : "") + `</div>`;
   }
   function renderSettings() {
-    const order = [1, 2, 3, 4, 5, 6, 0], today = new Date().getDay(), sc = D().schedules || [];
-    const week = sc.length ? `<div class="cg-week" role="table" aria-label="When Code Guardian runs this week"><div class="cg-wk-h" role="row"><span></span>${order.map((d) => `<span${d === today ? ' class="today"' : ""}>${DAYN[d]}</span>`).join("")}<span></span></div>`
-      + sc.map((s) => `<div class="cg-wk-r${s.enabled ? "" : " off"}" role="row"><span title="${esc(s.name)}">${esc(SCHED_NAME(s.name))}${s.enabled ? "" : ' <span class="k">(off)</span>'}</span>${order.map((x) => `<i class="${s.enabled && cronDays(s.cron).includes(x) ? "on" : ""}${x === today ? " today" : ""}"></i>`).join("")}<span class="k" title="${esc(`${s.cron} (UTC)`)}">${esc(cronWords(s.cron))}</span></div>`).join("") + `</div>` : `<p class="k">The schedules come with the next health check.</p>`;
     const rules = (D().memory || []).map((s) => `<h4>${esc(s.name)}</h4>${s.rules.map((r) => `<div class="cg-rule"><span class="when">${esc(r.date || "")}</span><span class="from">${r.from ? `<span class="chip">${esc(r.from === "user" ? "a person" : r.from)}</span>` : ""}</span><span>${mdLite(r.text).replace(/^<p>|<\/p>$/g, "")}</span></div>`).join("")}`).join("");
     const st = D().settings, fs = st?.features || [];
     return `<h2>Settings</h2><p class="lead">What Code Guardian does, and when. ${isOwner() ? "You own this page: your changes go to <code>CONFIG.md</code> at once and apply from the next run." : "Only the operator, the owner of this page, changes them. You see what is set."}</p>`
       + (fs.length ? `<p class="k">${fs.filter(featOn).length} of ${fs.length} on</p>` : "")
-      + (week ? `<section class="cg-grp"><h3>The week at a glance</h3>${week}</section>` : "")
+      + leakBanner()
       + SET_GROUPS.map(([g, label]) => { const xs = fs.filter((f) => f.group === g); return xs.length ? `<section class="cg-grp"><h3>${esc(label)}</h3>${xs.map(featRow).join("")}</section>` : ""; }).join("")
       + (st?.fixed || []).map(([label, keys, about]) => `<section class="cg-grp"><h3>${esc(label)}</h3><p class="k">${esc(about)}</p><div class="cg-mod open"><div class="cg-mod-b" style="padding-left:0">${keys.filter((k) => SK()[k]?.value).map(setRow).join("")}</div></div></section>`).join("")
       + (learnings().length ? `<section class="cg-grp"><h3>What Code Guardian follows</h3><p class="k">${esc(plural(learnings().length, "rule or lesson", "rules and lessons"))} — the rules people gave it, what it learned from escaped defects, and the story behind each: <a href="#" data-tab="learnings">Pages → Learnings</a>.</p></section>` : "")
-      + peopleSection();
+      + `<p class="k">Who may do what on this Desk: <a href="#" data-tab="people">People</a>.</p>`;
   }
   document.addEventListener("click", (e) => {
     const b = e.target.closest?.("[data-mod]"); if (!b) return;
@@ -2865,9 +2894,9 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
     const P = S.people, roles = P?.roles || ["admin", "developer", "viewer"];
     const key = `<div class="cg-roles">${roles.map((r) => `<b>${esc(human(r))}</b><span>${esc(ROLE_DO[r] || "")}</span>`).join("")}</div>`;
     const sel = (cur, attr) => `<select ${attr} aria-label="Role">${roles.map((r) => `<option value="${r}"${r === cur ? " selected" : ""}>${esc(human(r))}</option>`).join("")}</select>`;
-    if (!isOp()) return `<section class="cg-grp"><h3>People</h3><p class="k">You are ${esc(S.me?.role === "admin" ? "an admin" : `a ${S.me?.role || "viewer"}`)}. An admin gives each person a role.</p>${key}</section>`;
+    if (!isOp()) return `<section class="cg-grp"><p class="k">You are ${esc(S.me?.role === "admin" ? "an admin" : `a ${S.me?.role || "viewer"}`)}. An admin gives each person a role.</p>${key}</section>`;
     const list = (P?.people || []).slice().sort((a, b) => a.email.localeCompare(b.email));
-    return `<section class="cg-grp"><h3>People</h3><p class="k">Who may do what on this Desk. You${S.me?.owner ? ", its owner," : ""} are an admin. A person not in the list reads only.</p>${key}
+    return `<section class="cg-grp"><p class="k">Who may do what on this Desk. You${S.me?.owner ? ", its owner," : ""} are an admin. A person not in the list reads only.</p>${key}
       <div class="cg-people">${list.map((x) => `<div class="cg-person"><span class="e">${esc(x.email)}</span>${sel(x.role, `data-person-role="${esc(x.email)}"`)}<button class="btn small" data-person-remove="${esc(x.email)}" title="Takes the row out: the person reads only">Remove</button></div>`).join("")}
       <div class="cg-person"><input id="person-email" type="email" maxlength="200" placeholder="name@example.com" autocomplete="off" aria-label="Email" />${sel("developer", `id="person-role"`)}<button class="btn small primary" data-person-add title="Gives this person the role at once">Add</button></div></div></section>`;
   }
@@ -2895,12 +2924,12 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
   function renderDetail() {
     const d = $("#detail"), it = findItem(S.item), same = S.quiet && S.item === shown && S.tab === d.tab && d.drawn !== undefined;
     if (S.item && !it && S.data) S.item = null;
-    d.classList.toggle("fill", Boolean(it) || S.tab === "guide" || S.tab === "settings");
-    d.classList.toggle("item", Boolean(it) && S.tab !== "guide" && S.tab !== "settings");
+    d.classList.toggle("fill", Boolean(it) || S.tab === "guide" || S.tab === "settings" || S.tab === "people");
+    d.classList.toggle("item", Boolean(it) && S.tab !== "guide" && S.tab !== "settings" && S.tab !== "people");
     if (S.item !== shown) { shown = S.item; d.scrollTop = 0; d.classList.remove("enter"); void d.offsetWidth; d.classList.add("enter"); clearTimeout(entered); entered = setTimeout(() => d.classList.remove("enter"), 400); }
-    $("#main").classList.toggle("has-detail", Boolean(it) || S.tab === "guide" || S.tab === "settings");
+    $("#main").classList.toggle("has-detail", Boolean(it) || S.tab === "guide" || S.tab === "settings" || S.tab === "people");
     const R = { pr: renderPr, finding: renderFinding, escape: renderEscape, learning: renderLearning, review: renderReview, run: renderRun, page: renderPage, incident: renderIncident, alert: renderAlert };
-    const html = S.tab === "guide" ? `<div class="guide">${GUIDE()}</div>` : S.tab === "settings" ? `<div class="guide cg-settings">${renderSettings()}</div>` : !it ? renderEmpty() : jobStrip(S.item) + R[it.kind](it.x);
+    const html = S.tab === "guide" ? `<div class="guide">${GUIDE()}</div>` : S.tab === "settings" ? `<div class="guide cg-settings">${renderSettings()}</div>` : S.tab === "people" ? `<div class="guide cg-settings"><h2>People</h2>${peopleSection()}</div>` : !it ? renderEmpty() : jobStrip(S.item) + R[it.kind](it.x);
     if (d.drawn !== html && same && busy(d)) return;
     if (d.drawn !== html) { const put = () => keepFocus(d, () => { d.innerHTML = html; d.drawn = html; d.tab = S.tab; }); if (same) keepWork(d, put); else put(); }
   }
@@ -2941,7 +2970,7 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
     if (tab === "reviews") tab = "runs"; // a link from before Reviews joined Runs
     if (!TABS[tab]) return false;
     moreClose(); S.tab = tab; S.item = rest.length ? decodeURIComponent(rest.join("/")) : null; place();
-    draw(); if (tab === "settings") loadPeople().then(draw); return true;
+    draw(); if (tab === "people") loadPeople().then(draw); return true;
   }
   const draw = () => { renderNav(); renderBanners(); renderList(); renderDetail(); keepPlace(); renderChat(); renderBell(); };
 
@@ -3104,7 +3133,7 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
   document.addEventListener("click", (e) => {
     const t = e.target.closest?.("[data-tab], [data-item], [data-filter], [data-back], [data-reload]");
     if (!t || t.closest("[data-note]") && !t.matches("[data-note]")) return;
-    if (t.matches("[data-tab]")) { e.preventDefault(); moreClose(); S.tab = t.dataset.tab; S.item = null; draw(); if (S.tab === "settings") loadPeople().then(draw); return; }
+    if (t.matches("[data-tab]")) { e.preventDefault(); moreClose(); S.tab = t.dataset.tab; S.item = null; draw(); if (S.tab === "people") loadPeople().then(draw); return; }
     if (t.matches("[data-back]")) { S.item = null; draw(); return; }
     if (t.matches("[data-reload]")) { location.reload(); return; }
     if (t.matches("[data-filter]")) { const [k, v] = t.dataset.filter.split(":"); S[k] = v; store.set(`cg-${k}`, v); if (t.closest(".cg-tiles")) { S.item = null; if (k === "prFilter" && S.prPage === "you") { S.prPage = "open"; store.set("cg-prPage", "open"); } } draw(); return; }
@@ -3233,7 +3262,7 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
     const r = await api("GET", `/api/data${S.hash ? `?have=${encodeURIComponent(S.hash)}` : ""}`, undefined, DATA_WAIT);
     if (!r.unchanged) { S.data = r.data; S.hash = r.hash; parts_.clear(); }
     try { S.status = await api("GET", "/api/status"); } catch (e) { if (!(e instanceof Said)) throw e; }
-    await Promise.all([loadJobs(), loadNotes(), S.tab === "settings" ? loadPeople() : null]);
+    await Promise.all([loadJobs(), loadNotes(), S.tab === "people" ? loadPeople() : null]);
   }
   setInterval(() => { if (!document.hidden && J.list.some((j) => j.mine && (j.state === "queued" || j.state === "started"))) Promise.all([loadJobs(), loadNotes()]).then(() => { S.quiet = true; renderDetail(); renderBell(); S.quiet = false; }); }, 4000);
   let tick = 0, asking = false;
