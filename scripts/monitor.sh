@@ -628,6 +628,8 @@ if bash "$SCRIPT_DIR/health.sh" due 2>/dev/null \
     logev info health "dashboard published → DAM $(printf '%s' "$PUBLISHED" | jq -r .id)"
   elif printf '%s' "$PUBLISHED" | jq -e '.status == "private"' >/dev/null 2>&1; then
     logev info health "dashboard made private (health_dashboard: off) → DAM $(printf '%s' "$PUBLISHED" | jq -r .id)"
+  elif printf '%s' "$PUBLISHED" | jq -e '.status == "restricted"' >/dev/null 2>&1; then
+    logev info health "dashboard stays restricted, the people this agent added are removed (health_dashboard: off) → DAM $(printf '%s' "$PUBLISHED" | jq -r .id)"
   else
     logev warn health "dashboard not published: $(printf '%s' "$PUBLISHED" | jq -r '.reason // "no result"' 2>/dev/null)"
   fi

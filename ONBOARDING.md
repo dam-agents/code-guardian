@@ -603,17 +603,17 @@ Final shape:
 - guide_label: code-guardian:guide    # optional; the review guide is built and published whatever the triage
 - slack_notifications: enabled         # or: disabled
 - audit_report: enabled                # weekly health report; or: disabled
-- review_guide: private                # who opens the review guide: public (default) | private | off
+- review_guide: private                # who opens the review guide: public | restricted | private | off; omit = private, public for a public repository
 - audit_infographic: enabled           # the report's numbers attached as one picture to its Slack post; omit = disabled
-- audit_trend: private                 # who opens the weekly trend page: public (default) | private | off
-- agent_manifest: public               # who opens the interface card: public (default) | private | off
+- audit_trend: private                 # who opens the weekly trend page: public | restricted | private | off; omit = private, public for a public repository
+- agent_manifest: public               # who opens the interface card: public (default) | restricted | private | off
 - definition_issues: disabled          # anonymous tracking issues on definition_repo; omit = disabled
 - channel_definition_prs: disabled     # draft definition PRs on a roster member's channel ask; omit = disabled
 - merge_ready_nudge: enabled           # one Slack line when an approved PR is ready to land; omit = disabled
 - shepherd_scope: needs_human          # reviewer nudges only for PRs that need a person; or: all; omit = needs_human
 - human_review_paths: migrations/*, src/auth/*   # sensitive files: a lead for the triage call, recorded; no auto-merge; omit = none
 - survey: enabled                      # weekly security pass over one area; omit = disabled
-- survey_report: private               # who opens the survey page: public (default) | private | off
+- survey_report: private               # who opens the survey page: public | restricted | private | off; omit = private, public for a public repository
 - survey_report_findings: disabled     # findings on the survey page; omit = disabled
 - survey_interval_days: 7              # floor between two passes; omit = 7
 - daily_brief: enabled                 # weekday Slack brief of merged PRs; omit = disabled
@@ -623,11 +623,11 @@ Final shape:
 - benchmark_judge: claude-opus-5, gpt-5   # judge panel (two families) | auto | <model-id> | off = deterministic scoring only
 - benchmark_max_parallel: 8            # concurrent benchmark sub-agents; omit = 8
 - benchmark_decision_rule: cheapest_not_worse   # or: best_quality | cost_cap:<N>; omit = cheapest_not_worse
-- benchmark_report: private            # who opens the benchmark page: public (default) | private | off
+- benchmark_report: private            # who opens the benchmark page: public | restricted | private | off; omit = private, public for a public repository
 - escalation_owner: alice              # only when slack_notifications: enabled
 - monitor_owner: dana                  # monitor alert DMs go here; omit = escalation_owner
 - monitor_slack_direct: enabled        # the monitor DMs its alerts itself, no model; omit = disabled
-- health_dashboard: private            # who opens the health dashboard: public | private | off (default)
+- health_dashboard: private            # who opens the health dashboard: public | restricted | private | off (default)
 - stall_alert_threshold: 4             # stalled reviews per 24h recorded as an incident; omit = 4; 0/off disables
 - review_anomaly_factor: 4             # a review metric over max(floor, N × its model's median) is recorded; omit = 4; 0/off disables
 - model_alert_threshold: 2             # runs ended on an API failure in one outage that alert; omit = 2; 0/off disables

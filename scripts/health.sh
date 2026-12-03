@@ -475,7 +475,9 @@ retract() {
     share "$id" private || return 0
     pub_record "$SHARED" "$sig"
   fi
-  jq -c '{status: "private", id: .artifact_id}' "$PUB" 2>/dev/null || jq -nc '{status: "private"}'
+  # the page's real audience: a restricted page stays restricted
+  jq -c '{status: (if .visibility == "restricted" then "restricted" else "private" end), id: .artifact_id}' "$PUB" 2>/dev/null \
+    || jq -nc '{status: "private"}'
 }
 
 # set_artifact_sharing {id, visibility}; its answer in SHARED, a failure reported

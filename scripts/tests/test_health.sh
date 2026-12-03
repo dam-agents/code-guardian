@@ -419,6 +419,7 @@ ans '{"id":"art-1","visibility":"restricted","viewers":[]}' > "$SANDBOX/mcp/set_
 health publish
 check_eq "$(args_of set_artifact_sharing | jq -c .)" '{"id":"art-1","remove_viewers":["a@x.com"]}' 'they lose it, and the page stays restricted'
 check_eq "$(calls set_artifact_sharing)" 1 'with no refused private call'
+assert_jq '.status == "restricted" and .id == "art-1"' 'and the pass reports the page as restricted, not private'
 health due && check_eq due "not due" 'once' || check_eq "not due" "not due" 'once'
 
 h_case h_retract '- health_dashboard: off'

@@ -105,7 +105,9 @@ counts — no DAM error text).
   `visibility` under `private` gets `visibility: "private"`. A private page
   keeps no share URL, so the alert DMs carry no link.
   Under `off`, a kept page that is not private yet is made private once
-  ([artifact.md](artifact.md) → **Visibility**).
+  ([artifact.md](artifact.md) → **Visibility**). A restricted page stays
+  restricted: the pass reports `status: "restricted"`, and only the people it
+  added lose the page.
 - Every request of the pass ends 15 s before the gate's budget; the schedules
   call runs only with 40 s left.
 - The page passes `redact_file` before the publish; under `public` its share

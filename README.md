@@ -153,7 +153,7 @@ Per-key semantics are in [`docs/config.md`](docs/config.md); summary:
 | `mention_replies` | asked (default `enabled`) | Answers GitHub comments addressed to the bot (`docs/mentions.md`). |
 | `mention_authors` | asked (default `collaborators`) | Whose mentions are handled: `collaborators` or `anyone`. |
 | `project_profile` | asked (default `enabled`) | Generated repository map `work/PROFILE.md` (`docs/profile.md`). |
-| `review_guide` | asked with the review guide row (default `private` for a private repository, else `public`) | Who opens the review guide page: `public`, `private` or `off` (`docs/artifact.md` → **Visibility**). |
+| `review_guide` | asked with the review guide row (default `private` for a private repository, else `public`) | Who opens the review guide page: `public`, `restricted`, `private` or `off` (`docs/artifact.md` → **Visibility**). |
 | `guide_label` | asked with the review guide row (default off) | Label that asks for the review guide (`docs/artifact.md` → **Review guide**). |
 | `## Review skills` table | defaulted to the public set (issue-fit + review-guide + doc-drift + typescript-engineering + react-ui-engineering), operator-adjustable, every row validated | Per-PR review skills: name, source, trigger (`always`, `issue` or an extension list), section (`docs/skills.md`); plus the offer of a tailored skill (`docs/tailored-skill.md`). |
 | `## Watch rules` table | not filled — added later in chat when a team asks | "When a PR does X, notify Y" rules (`docs/watches.md`). |
@@ -172,14 +172,14 @@ Per-key semantics are in [`docs/config.md`](docs/config.md); summary:
 | `auto_merge`, `auto_merge_label`, `auto_merge_max_lines`, `auto_merge_method` | asked of the repo admin (default off) | Merge of a labeled quick-check PR that passes every gate (`docs/auto-merge.md`). |
 | `agent_fixes`, `agent_fix_label` | asked of the repo admin (default off) | One fix round on a labeled PR (`docs/agent-fixes.md`). |
 | `survey` | asked (default `disabled`) | Weekly security survey (`docs/survey.md`). |
-| `survey_report` | asked with `survey` | Who opens the survey page: `public`, `private` or `off`. |
+| `survey_report` | asked with `survey` | Who opens the survey page: `public`, `restricted`, `private` or `off`. |
 | `survey_report_findings` | asked when `survey_report` is not `off` (default `disabled`) | Findings on the survey page, or an index only. |
 | `survey_interval_days` | not set (= `7`) | Floor between two survey passes. |
 | `daily_brief` | asked with Slack (default `disabled`) | Weekday Slack brief of merged PRs (`docs/brief.md`). |
 | `brief_language` | asked with `daily_brief` (default `English`) | Brief language. |
-| `audit_trend` | defaulted: `public` for a public repository, else `private` | Who opens the weekly trend page: `public`, `private` or `off`. |
+| `audit_trend` | defaulted: `public` for a public repository, else `private` | Who opens the weekly trend page: `public`, `restricted`, `private` or `off`. |
 | `audit_infographic` | asked with Slack (default `disabled`) | The audit's *Week in numbers* attached as one PNG to the Slack report (`docs/audit.md` → **Infographic**). |
-| `benchmark_report` | asked with `benchmark` | Who opens the benchmark page: `public`, `private` or `off`. |
+| `benchmark_report` | asked with `benchmark` | Who opens the benchmark page: `public`, `restricted`, `private` or `off`. |
 | `## Benchmark sufficiency` table | offered with `benchmark` (optional) | The bar per task tier (`docs/benchmark.md` → **Sufficiency by tier**). |
 | `## Benchmark model prices` table | offered with `benchmark` (optional) | Per-MTok prices for `est $` columns (`docs/benchmark.md` → **Model prices**). |
 | `## Benchmark languages` table | offered with `benchmark` (optional) | Main-language share and defect minimum (`docs/benchmark.md` → **Languages**). |
@@ -193,7 +193,7 @@ Per-key semantics are in [`docs/config.md`](docs/config.md); summary:
 | `escalation_owner` | asked (only when Slack enabled) | Roster member for nudge level 4 and fallback monitor DMs. |
 | `monitor_owner` | asked with the escalation owner (default: not set) | Monitor DM target; not set = `escalation_owner`. |
 | `monitor_slack_direct` | asked with the escalation owner (default `disabled`) | Monitor DMs its alerts itself (`docs/monitor.md` → **Direct delivery**). |
-| `health_dashboard` | asked (default `off`) | Who opens the health dashboard (`docs/health.md`): `public`, `private` or `off`. |
+| `health_dashboard` | asked (default `off`) | Who opens the health dashboard (`docs/health.md`): `public`, `restricted`, `private` or `off`. |
 
 ### Runtime requirements
 
