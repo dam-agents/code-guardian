@@ -584,7 +584,8 @@ in the `/tmp` paths. Per fixture:
      > "$HOME/work/benchmark/report.html"
    ```
 
-   Publish per `report` (`benchmark_report`: `public` | `private` | `off`,
+   Publish per `report` (`benchmark_report`: `public` | `restricted` |
+   `private` | `off`,
    [artifact.md](artifact.md) → **Visibility**): the DAM Artifact Library,
    created once then updated in place (stable URL), the id
    in the RESULTS.md header marker `<!-- benchmark-dam: <id> -->`.

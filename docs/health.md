@@ -84,7 +84,7 @@ counts — no DAM error text).
 - gate ticks and no session → nothing was due; with sessions not measured,
   gate ticks and no review.
 
-## Publish (`health_dashboard: public` or `private`)
+## Publish (`health_dashboard` not `off`)
 
 - The monitor's pass publishes when `sig` differs from the `status_sig` of
   the last publish, or the last publish is 3 h old — never within 30 min of a

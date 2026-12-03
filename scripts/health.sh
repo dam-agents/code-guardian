@@ -440,7 +440,8 @@ publish() {
     # a restricted page only the owner opens up or closes, in the DAM app
     case "$(printf '%s' "$res" | jq -r '.visibility // empty' 2>/dev/null)" in
       ("$VIS"|restricted|'') ;;
-      (*) [ -n "$id" ] && share "$id" "$VIS" && res="$SHARED";;
+      # a refused change stands as the attempt's failure, never as a publish
+      (*) [ -n "$id" ] && { share "$id" "$VIS" || return 0; res="$SHARED"; };;
     esac
   fi
   pub_record "$res" "$(jq -r '.sig // ""' "$STATUS" 2>/dev/null)"

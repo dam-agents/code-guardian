@@ -36,7 +36,7 @@ of the same week in both views, both files staying on disk.
    `bash "$HOME/scripts/audit-trend.sh" report "$HOME/work/audit" > "$HOME/work/audit/report.html"`.
 4. **Publish** per `audit_trend` ([config.md](config.md)), updated in place so
    the URL stays stable:
-   - `public` | `private` — the DAM Artifact Library, title
+   - `public` | `restricted` | `private` — the DAM Artifact Library, title
      `<bot_display_name> weekly trends`, the upload and publish of
      [artifact.md](artifact.md) → **Steps** 3–4 with that visibility
      (**Visibility** → **Apply**); the id lives in the TRENDS.md marker

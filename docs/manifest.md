@@ -78,7 +78,7 @@ A value you cannot get yet: write `TODO(manifest)`; the publish gate refuses it,
 2. `bash "$HOME/scripts/manifest-check.sh" stamp "$HOME/work/manifest.json"`.
 3. `bash "$HOME/scripts/manifest-check.sh" publish "$HOME/work/manifest.json"`. Fix every `FAIL` and run again until `PASS`.
    The check runs the shapes of `scripts/lib/redact.sh` over a copy of the card and refuses every credential it finds, so the card gets the same redaction rule as every other published artifact; a pass that cannot run is a `FAIL`.
-4. Under `agent_manifest: public` (the default) or `private`, publish the card as a DAM artifact with that visibility ([artifact.md](artifact.md) → **Visibility**):
+4. Unless `agent_manifest: off` (the default is `public`), publish the card as a DAM artifact with that visibility ([artifact.md](artifact.md) → **Visibility**):
    first time `create_artifact {title: "Agent manifest: <agent.name>", content, file_name: "agent-manifest.json", type: "code", visibility: <agent_manifest>}`; keep its id and `shareUrl` in `work/manifest-publish.json`. A private card has no `shareUrl`: other agents cannot read it.
    The title and file name are fixed for every DAM agent (`Agent manifest: Code Reviewer`, `agent-manifest.json`): `<agent.name>` is the card's `agent.name` exactly, without emoji, so people and agents find every manifest by the same prefix.
    Put `<shareUrl>/raw` into `source.url` (the raw bytes a reader agent fetches), then re-run steps 2–3.

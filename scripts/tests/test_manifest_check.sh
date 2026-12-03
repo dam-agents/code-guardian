@@ -223,6 +223,10 @@ write_config '- benchmark_judge: auto' '- shepherd_scope: needs_human' '- auto_m
 jq '.trust += ["No auto-merge: a person merges (squash), needs_human scope stays, reviews run Mon-Sun."]' "$SANDBOX/card.json" > "$SANDBOX/mode.json"
 run_check check "$SANDBOX/mode.json"
 assert_out_contains 'ok   privacy-config' 'a documented mode keyword (auto, needs_human, squash, Mon-Sun) is no private value'
+write_config '- audit_trend: public' '- review_guide: restricted' '- health_dashboard: private' '- review_guide_viewers: desk'
+jq '.trust += ["The trend page is public, the guide restricted and the health page private; the Desk lists the people."]' "$SANDBOX/card.json" > "$SANDBOX/vis.json"
+run_check check "$SANDBOX/vis.json"
+assert_out_contains 'ok   privacy-config' 'a visibility value (public, restricted, private, desk) is no private value'
 write_config
 
 new_case manifest_privacy_shapes

@@ -876,7 +876,7 @@ with the verification result (the `PASS` line plus any warnings):
 Then write the first public interface card, the one every weekly audit keeps
 current (`docs/manifest.md` → **Write, check, publish**): write
 `work/manifest.json`, run `scripts/manifest-check.sh stamp` and `publish` until
-it prints `PASS`, publish it under `agent_manifest: public` or `private`, and
+it prints `PASS`, publish it unless `agent_manifest: off`, and
 keep its id in `work/manifest-publish.json`. Under
 `agent_manifest: off`, keep the card in `work/` and publish nothing. No peer
 row exists yet: `work/PEERS.md` gets its first one when the operator gives a

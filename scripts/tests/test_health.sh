@@ -352,6 +352,16 @@ check_eq "$(args_of set_artifact_sharing | jq -c .)" '{"id":"art-1","visibility"
 OUT="$(cat "$WORK/health/state.json")"
 assert_jq '.visibility == "private" and .share_url == null' 'and the old link is dropped, so no DM carries it'
 
+h_case h_publish_switch_refused '- health_dashboard: private'
+record
+mkdir -p "$WORK/health"; echo '{"artifact_id":"art-1","share_url":"https://dam.example.test/a/s1","visibility":"public"}' > "$WORK/health/state.json"
+ans '{"id":"art-1","visibility":"public","shareUrl":"https://dam.example.test/a/s1"}' > "$SANDBOX/mcp/update_artifact.json"
+echo '{"isError":true,"content":[{"type":"text","text":"sharing refused"}]}' > "$SANDBOX/mcp/set_artifact_sharing.json"
+health publish
+assert_jq '.status == "failed" and (.reason | test("sharing refused"))' 'a refused sharing change fails the publish'
+OUT="$(cat "$WORK/health/state.json")"
+assert_jq '.visibility == "public" and (.last_error | test("sharing refused")) and .published_at == null' 'the failure stays recorded and the page is not marked published'
+
 h_case h_publish_restricted_kept '- health_dashboard: public'
 record
 mkdir -p "$WORK/health"; echo '{"artifact_id":"art-1","visibility":"restricted"}' > "$WORK/health/state.json"
