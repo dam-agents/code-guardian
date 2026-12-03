@@ -3149,15 +3149,15 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
     }, 500);
   }
   const peekTarget = (e) => e.target.closest?.(".anchor[data-item], .cg-ld[data-item], .cg-card[data-item]");
-  // After a click the page draws anew under a still pointer: a preview waits until the pointer moves.
-  let peekArmed = true;
-  document.addEventListener("mouseover", (e) => { const el = peekTarget(e); if (el && peekArmed && !el.contains(e.relatedTarget)) peekShow(el); });
-  document.addEventListener("mousemove", (e) => { if (peekArmed || !(e.movementX || e.movementY)) return; peekArmed = true; const el = peekTarget(e); if (el && peekFor !== el) peekShow(el); });
+  // After a click the page draws anew under a still pointer: a hover dialog (a preview, a tooltip) waits until
+  // the pointer moves. The first real move opens what the pointer rests on (the mousemove under Tooltips).
+  let hoverArmed = true;
+  document.addEventListener("mouseover", (e) => { const el = peekTarget(e); if (el && hoverArmed && !el.contains(e.relatedTarget)) peekShow(el); });
   document.addEventListener("mouseout", (e) => { const el = peekTarget(e); if (el && !el.contains(e.relatedTarget)) peekHide(); });
   document.addEventListener("focusin", (e) => { const el = peekTarget(e); if (el && !focusQuiet) peekShow(el); });
   document.addEventListener("focusout", peekHide);
   document.addEventListener("scroll", () => $("#peek")?.remove(), true);
-  document.addEventListener("click", () => { peekHide(); peekArmed = false; }, true);
+  document.addEventListener("click", () => { peekHide(); hoverArmed = false; }, true);
 
   // ---------- tooltips: the page's own box, half a second after the pointer rests ----------
   const toTip = (el) => { if (!el.hasAttribute("aria-label") && !/[\p{L}\p{N}]/u.test(el.textContent)) el.setAttribute("aria-label", el.title); el.dataset.tip = el.title; el.removeAttribute("title"); };
@@ -3176,7 +3176,12 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
   }
   // A frame's title names it for a screen reader; the pointer resting on a kept page shows no tip.
   const tipTarget = (e) => { const el = e.target.closest?.("[data-tip], [title]"); return el?.tagName === "IFRAME" ? null : el; };
-  document.addEventListener("mouseover", (e) => { const el = tipTarget(e); if (!el) return tipHide(); clearTimeout(tipTimer); if ($("#tip") || Date.now() - tipLast < 400) tipShow(el); else tipTimer = setTimeout(() => el.isConnected && tipShow(el), 500); });
+  const tipOver = (el) => { clearTimeout(tipTimer); if ($("#tip") || Date.now() - tipLast < 400) tipShow(el); else tipTimer = setTimeout(() => el.isConnected && tipShow(el), 500); };
+  document.addEventListener("mouseover", (e) => { const el = tipTarget(e); if (!el) return tipHide(); if (hoverArmed) tipOver(el); });
+  document.addEventListener("mousemove", (e) => {
+    if (hoverArmed || !(e.movementX || e.movementY)) return; hoverArmed = true;
+    const p = peekTarget(e), t = tipTarget(e); if (p && peekFor !== p) peekShow(p); if (t) tipOver(t);
+  });
   document.addEventListener("mouseout", (e) => { const el = tipTarget(e); if (el && !el.contains(e.relatedTarget)) tipHide(); });
   document.addEventListener("focusin", (e) => { const el = tipTarget(e); if (el?.matches(":focus-visible")) tipShow(el); });
   document.addEventListener("focusout", tipHide); document.addEventListener("scroll", tipHide, true); document.addEventListener("pointerdown", tipHide, true);
