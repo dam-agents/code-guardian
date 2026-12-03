@@ -26,6 +26,7 @@ cg_harness_version() {
     pi)          v="$(pi --version 2>/dev/null | head -1)"; [ -n "$v" ] && v="pi $v" ;;
     claude-code) v="$(claude --version 2>/dev/null | head -1)" ;;
     copilot)     v="${COPILOT_CLI_BINARY_VERSION:-}"; [ -n "$v" ] && v="copilot $v" ;;
+    codex)       v="$(codex --version 2>/dev/null | head -1 | awk '{print $NF}')"; [ -n "$v" ] && v="codex $v" ;;
   esac
   # a harness with no version source of its own prints nothing: the caller
   # records null (ornull), never a version borrowed from another harness's CLI

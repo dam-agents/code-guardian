@@ -2550,7 +2550,7 @@ cmd_post() {
   # from --model, else the harness env; each part is left out when unknown
   local fmodel fharness made=""
   fmodel="$(printf '%s' "${MODEL:-${PI_MODEL:-${ANTHROPIC_MODEL:-}}}" | tr -d '`\n')"
-  case "$(cg_harness)" in (claude-code) fharness="Claude Code";; (pi) fharness="pi";; (bob) fharness="Bob";; (unknown) fharness="";; (*) fharness="$(cg_harness)";; esac
+  case "$(cg_harness)" in (claude-code) fharness="Claude Code";; (pi) fharness="pi";; (bob) fharness="Bob";; (codex) fharness="Codex";; (unknown) fharness="";; (*) fharness="$(cg_harness)";; esac
   if [ -n "$fmodel" ] && [ -n "$fharness" ]; then made=" · \`$fmodel\` on $fharness"
   elif [ -n "$fmodel" ]; then made=" · \`$fmodel\`"
   elif [ -n "$fharness" ]; then made=" · $fharness"; fi
