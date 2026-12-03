@@ -111,11 +111,12 @@ RUNS="$(printf '%s' "$ALL" | jq length)"
 JQ_COMMON="$PRICES_JQ$SUFFICIENCY_JQ"'
   def fmt: if . == null then "—" else tostring end;
   # one configuration = one harness, model, effort and isolation. The harness
-  # is the first word of harness_version — pi, copilot — (lib/harness.sh);
+  # is the first word of harness_version — pi, copilot, codex — (lib/harness.sh);
   # every other run, the ones before named lines included, is Claude Code. A
   # run before isolation was recorded ran in-pod: none.
   def harness_of: (.harness_version // "" | if startswith("pi ") then "pi"
-                   elif startswith("copilot ") then "copilot" else "claude-code" end);
+                   elif startswith("copilot ") then "copilot"
+                   elif startswith("codex ") then "codex" else "claude-code" end);
   def isolation_of: (.isolation // "none");
   # first-review recall over every fixture of a run for one defect
   # difficulty, pooled from the scorer counts; null on runs before the counts
