@@ -2254,11 +2254,12 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
     if (S.note) out.push(`<div class="banner">${esc(S.note)}</div>`);
     const html = out.join(""); if ($("#banners").drawn !== html) { $("#banners").innerHTML = html; $("#banners").drawn = html; }
   }
-  // Focus comes back only to the same control (all its data- attributes match), and quietly: no preview opens.
+  // Focus comes back only to the same control (all its data- attributes match; data-tip comes from a title
+  // only after the draw), and quietly: no preview opens.
   let focusQuiet = false;
   function keepFocus(root, draw) {
     const a = document.activeElement;
-    const keys = a && a !== document.body && root.contains(a) ? [...a.attributes].filter((x) => x.name.startsWith("data-")) : [];
+    const keys = a && a !== document.body && root.contains(a) ? [...a.attributes].filter((x) => x.name.startsWith("data-") && x.name !== "data-tip") : [];
     const sel = keys.length && `${a.tagName.toLowerCase()}${keys.map((x) => `[${x.name}="${CSS.escape(x.value)}"]`).join("")}`;
     draw();
     if (!sel || document.contains(a)) return;
