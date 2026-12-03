@@ -2254,13 +2254,16 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
     if (S.note) out.push(`<div class="banner">${esc(S.note)}</div>`);
     const html = out.join(""); if ($("#banners").drawn !== html) { $("#banners").innerHTML = html; $("#banners").drawn = html; }
   }
+  // Focus comes back only to the same control (all its data- attributes match; data-tip comes from a title
+  // only after the draw), and quietly: no preview opens.
+  let focusQuiet = false;
   function keepFocus(root, draw) {
     const a = document.activeElement;
-    const key = a && a !== document.body && root.contains(a) ? [...a.attributes].find((x) => x.name.startsWith("data-")) : null;
-    const sel = key && `${a.tagName.toLowerCase()}[${key.name}="${CSS.escape(key.value)}"]`;
+    const keys = a && a !== document.body && root.contains(a) ? [...a.attributes].filter((x) => x.name.startsWith("data-") && x.name !== "data-tip") : [];
+    const sel = keys.length && `${a.tagName.toLowerCase()}${keys.map((x) => `[${x.name}="${CSS.escape(x.value)}"]`).join("")}`;
     draw();
     if (!sel || document.contains(a)) return;
-    root.querySelector(sel)?.focus({ preventScroll: true });
+    focusQuiet = true; try { root.querySelector(sel)?.focus({ preventScroll: true }); } finally { focusQuiet = false; }
   }
   const row = (id, title, n, d, prov) => `<div class="row item"><button class="open" data-item="${esc(id)}" aria-current="${S.item === id}"><div class="t"><span>${esc(title)}</span><span class="num">${esc(n || "")}</span>${d}</div></button>${prov ? `<div class="prov">${prov}</div>` : ""}</div>`;
   const fact = (k, v, tip) => (v || v === 0 ? `<span${tip ? ` title="${esc(tip)}"` : ""}><span class="k">${esc(k)}:</span> <b>${esc(v)}</b></span>` : "");
@@ -3146,12 +3149,15 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
     }, 500);
   }
   const peekTarget = (e) => e.target.closest?.(".anchor[data-item], .cg-ld[data-item], .cg-card[data-item]");
-  document.addEventListener("mouseover", (e) => { const el = peekTarget(e); if (el && !el.contains(e.relatedTarget)) peekShow(el); });
+  // After a click the page draws anew under a still pointer: a hover dialog (a preview, a tooltip) waits until
+  // the pointer moves. The first real move opens what the pointer rests on (the mousemove under Tooltips).
+  let hoverArmed = true;
+  document.addEventListener("mouseover", (e) => { const el = peekTarget(e); if (el && hoverArmed && !el.contains(e.relatedTarget)) peekShow(el); });
   document.addEventListener("mouseout", (e) => { const el = peekTarget(e); if (el && !el.contains(e.relatedTarget)) peekHide(); });
-  document.addEventListener("focusin", (e) => { const el = peekTarget(e); if (el) peekShow(el); });
+  document.addEventListener("focusin", (e) => { const el = peekTarget(e); if (el && !focusQuiet) peekShow(el); });
   document.addEventListener("focusout", peekHide);
   document.addEventListener("scroll", () => $("#peek")?.remove(), true);
-  document.addEventListener("click", peekHide, true);
+  document.addEventListener("click", () => { peekHide(); hoverArmed = false; }, true);
 
   // ---------- tooltips: the page's own box, half a second after the pointer rests ----------
   const toTip = (el) => { if (!el.hasAttribute("aria-label") && !/[\p{L}\p{N}]/u.test(el.textContent)) el.setAttribute("aria-label", el.title); el.dataset.tip = el.title; el.removeAttribute("title"); };
@@ -3168,8 +3174,14 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
     const r = el.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, below = r.top - 6 - h < 0;
     box.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8))}px`; box.style.top = `${below ? r.bottom + 6 : r.top - 6 - h}px`;
   }
-  const tipTarget = (e) => e.target.closest?.("[data-tip], [title]");
-  document.addEventListener("mouseover", (e) => { const el = tipTarget(e); if (!el) return tipHide(); clearTimeout(tipTimer); if ($("#tip") || Date.now() - tipLast < 400) tipShow(el); else tipTimer = setTimeout(() => el.isConnected && tipShow(el), 500); });
+  // A frame's title names it for a screen reader; the pointer resting on a kept page shows no tip.
+  const tipTarget = (e) => { const el = e.target.closest?.("[data-tip], [title]"); return el?.tagName === "IFRAME" ? null : el; };
+  const tipOver = (el) => { clearTimeout(tipTimer); if ($("#tip") || Date.now() - tipLast < 400) tipShow(el); else tipTimer = setTimeout(() => el.isConnected && tipShow(el), 500); };
+  document.addEventListener("mouseover", (e) => { const el = tipTarget(e); if (!el) return tipHide(); if (hoverArmed) tipOver(el); });
+  document.addEventListener("mousemove", (e) => {
+    if (hoverArmed || !(e.movementX || e.movementY)) return; hoverArmed = true;
+    const p = peekTarget(e), t = tipTarget(e); if (p && peekFor !== p) peekShow(p); if (t) tipOver(t);
+  });
   document.addEventListener("mouseout", (e) => { const el = tipTarget(e); if (el && !el.contains(e.relatedTarget)) tipHide(); });
   document.addEventListener("focusin", (e) => { const el = tipTarget(e); if (el?.matches(":focus-visible")) tipShow(el); });
   document.addEventListener("focusout", tipHide); document.addEventListener("scroll", tipHide, true); document.addEventListener("pointerdown", tipHide, true);
