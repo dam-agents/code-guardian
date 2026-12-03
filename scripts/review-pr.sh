@@ -56,6 +56,13 @@
 #                                          the stored copy), then record the publish —
 #                                          the history marker, the stored copy and the
 #                                          `guide` event — or the skip
+#   guide-sharing <n> --id <id> --visibility <private|restricted>
+#                                          a guide published before, given the
+#                                          review_guide value by the audit or the
+#                                          direct session (docs/artifact.md →
+#                                          Visibility): `private` rewrites its
+#                                          history marker with no link,
+#                                          `restricted` records the change
 #   ci <n> [--sha <sha>]                  the check rollup for a reviewed SHA:
 #                                          whether it is terminal, which checks
 #                                          failed, and a file of evidence per
@@ -121,9 +128,9 @@ usage() { # the subcommand table of this file's header, verbatim
   sed -n '/^#   prepare /,/^#$/p' "$0" | sed -e '/^#$/d' -e 's/^# \{0,3\}//'
 }
 case " $* " in (*" -h "*|*" --help "*) usage; exit 0;; esac
-case "$CMD" in (prepare|step|guard|context|sweep|collect|delta|compose-brief|rapid|post|guide|ci|verify|abort|hold|release|row|progress|fix-start|fix-push|merge) ;;
+case "$CMD" in (prepare|step|guard|context|sweep|collect|delta|compose-brief|rapid|post|guide|guide-sharing|ci|verify|abort|hold|release|row|progress|fix-start|fix-push|merge) ;;
   (prune) printf 'review-pr.sh has no prune command. A prune is the procedure of docs/review-bookkeeping.md → Pruning; its row step is: review-pr.sh row <n> --delete\n' >&2; exit 2;;
-  (*) printf 'usage: %s prepare|step|guard|context|sweep|collect|delta|compose-brief|rapid|post|guide|ci|verify|abort|hold|release|row|progress|fix-start|fix-push|merge <pr-number> …\n' "$0" >&2; usage >&2; exit 2;; esac
+  (*) printf 'usage: %s prepare|step|guard|context|sweep|collect|delta|compose-brief|rapid|post|guide|guide-sharing|ci|verify|abort|hold|release|row|progress|fix-start|fix-push|merge <pr-number> …\n' "$0" >&2; usage >&2; exit 2;; esac
 case "$N" in (''|*[!0-9]*) printf '{"outcome":"error","error":"pr number missing or not numeric"}\n'; exit 0;; esac
 shift 2
 
@@ -3097,7 +3104,9 @@ cmd_guide() {
   [ -f "$f" ] || printf '# PR #%s: %s\n\n## PR-local overrides\n\n' "$N" "$(ctx_get '.title')" > "$f"
   tmp="$f.guide.$$"
   { head -1 "$f"; printf '<!-- artifact-guide: %s %s %s -->\n' "$id" "$sha7" "$url"
-    tail -n +2 "$f" | grep -v '^<!-- artifact-guide: '; } > "$tmp" && mv "$tmp" "$f" \
+    # a guide with a link, published under restricted, was given its people
+    case "$url:$REVIEW_GUIDE" in (https*:restricted) printf '<!-- artifact-guide-shared: %s restricted -->\n' "$id";; esac
+    tail -n +2 "$f" | grep -v '^<!-- artifact-guide\(-shared\)\{0,1\}: '; } > "$tmp" && mv "$tmp" "$f" \
     || { rm -f "$tmp"; fail "the history marker was not written"; }
   # the published page, kept so a later round that keeps the guide can refresh
   # its findings block (docs/artifact.md → Review guide)
@@ -3112,6 +3121,28 @@ cmd_guide() {
   if [ "$url" = private ] && [ ! -s "$page" ]; then logev info guide "PR #$N: guide made private → DAM $id"
   else logev info guide "PR #$N: $s published → DAM $id, ${red:-0} redacted"; fi
   out "$(jq -nc --arg i "$id" --arg u "$url" --arg h "$sha7" '{outcome:"recorded", id:$i, url:$u, sha:$h}')"
+}
+
+# A guide published before, given the review_guide value away from any round
+# of its PR (docs/artifact.md → Visibility): after `set_artifact_sharing`
+# answered, `private` rewrites the marker with no link, so no review, nudge or
+# report links the page again; `restricted` records that the page has its people.
+cmd_guide_sharing() {
+  local id="" vis="" f tmp m
+  while [ $# -gt 0 ]; do
+    case "$1" in (--id) id="${2:-}"; shift 2;; (--visibility) vis="${2:-}"; shift 2;; (*) fail "unknown argument $1";; esac
+  done
+  case "$vis" in (private|restricted) ;; (*) fail "--visibility takes private or restricted";; esac
+  m="$(guide_marker)"
+  [ -n "$m" ] && [ "$(printf '%s' "$m" | cut -d' ' -f1)" = "$id" ] || fail "--id is not the guide recorded for PR #$N"
+  f="$WORK/reviews/pr-$N.md"; tmp="$f.guide.$$"
+  { head -1 "$f"
+    if [ "$vis" = private ]; then printf '<!-- artifact-guide: %s %s private -->\n' "$id" "$(printf '%s' "$m" | cut -d' ' -f2)"
+    else printf '<!-- artifact-guide: %s -->\n<!-- artifact-guide-shared: %s restricted -->\n' "$m" "$id"; fi
+    tail -n +2 "$f" | grep -v '^<!-- artifact-guide\(-shared\)\{0,1\}: '; } > "$tmp" && mv "$tmp" "$f" \
+    || { rm -f "$tmp"; fail "the history marker was not written"; }
+  logev info guide "PR #$N: guide made $vis → DAM $id"
+  out "$(jq -nc --arg i "$id" --arg v "$vis" '{outcome:"recorded", id:$i, visibility:$v}')"
 }
 
 cmd_ci() {
@@ -3346,7 +3377,7 @@ case "$CMD" in
   (prepare) cmd_prepare "$@";; (step) cmd_step "$@";; (guard) cmd_guard "$@";;
   (context) cmd_context "$@";; (sweep) cmd_sweep "$@";;
   (collect) cmd_collect "$@";; (delta) cmd_delta "$@";; (compose-brief) cmd_compose_brief "$@";;
-  (rapid) cmd_rapid "$@";; (post) cmd_post "$@";; (guide) cmd_guide "$@";; (ci) cmd_ci "$@";; (verify) cmd_verify;;
+  (rapid) cmd_rapid "$@";; (post) cmd_post "$@";; (guide) cmd_guide "$@";; (guide-sharing) cmd_guide_sharing "$@";; (ci) cmd_ci "$@";; (verify) cmd_verify;;
   (abort) cmd_abort "$@";; (hold) cmd_hold;; (release) cmd_release;; (row) cmd_row "$@";; (progress) cmd_progress "$@";;
   (fix-start) cmd_fix_start "$@";; (fix-push) cmd_fix_push "$@";;
   (merge) cmd_merge "$@";;

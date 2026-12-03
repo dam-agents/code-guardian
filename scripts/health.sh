@@ -424,6 +424,7 @@ publish() {
   fi
   pub_rc "$rc" "$res" || return 0
   # the page follows the key; a `restricted` page is the owner's choice
+  local mine=""
   id="$(printf '%s' "$res" | jq -r '.id // empty' 2>/dev/null)"
   if [ "$VIS" = restricted ]; then
     # the viewer list follows health_dashboard_viewers: one call adds and removes
@@ -436,15 +437,24 @@ publish() {
     if [ -n "$id" ] && [ -s "$TMPD/share" ]; then
       SHARED="$(mcp_call set_artifact_sharing "$TMPD/share")"; pub_rc "$?" "$SHARED" || return 0; res="$SHARED"
     fi
+    # the people this agent gave the page, taken off again under private or off
+    mine="$(pub_viewers health_dashboard)"
   else
-    # a restricted page only the owner opens up or closes, in the DAM app
+    # a restricted page only the owner opens up or closes, in the DAM app;
+    # under private, the people this agent gave it lose it
     case "$(printf '%s' "$res" | jq -r '.visibility // empty' 2>/dev/null)" in
-      ("$VIS"|restricted|'') ;;
+      ("$VIS") ;;
+      (restricted) if [ "$VIS" = private ] && [ -n "$id" ]; then
+          unshare "$id" "$(printf '%s' "$res" | jq -c '.viewers // []' 2>/dev/null)" || return 0
+          [ -n "$SHARED" ] && { res="$SHARED"; mine='[]'; }
+        fi;;
+      # no visibility in the answer: a private key is set anyway
+      ('') [ "$VIS" = private ] && [ -n "$id" ] && { share "$id" private || return 0; res="$SHARED"; };;
       # a refused change stands as the attempt's failure, never as a publish
       (*) [ -n "$id" ] && { share "$id" "$VIS" || return 0; res="$SHARED"; };;
     esac
   fi
-  pub_record "$res" "$(jq -r '.sig // ""' "$STATUS" 2>/dev/null)"
+  pub_record "$res" "$(jq -r '.sig // ""' "$STATUS" 2>/dev/null)" "$mine"
   jq -c '{status: "published", id: .artifact_id, share_url, visibility}' "$PUB" 2>/dev/null \
     || jq -nc '{status: "published"}'
 }
@@ -455,8 +465,16 @@ retract() {
   local id; id="$(jq -r '.artifact_id // empty' "$PUB" 2>/dev/null)"
   [ -n "$id" ] && [ -n "$TMPD" ] || { jq -nc '{status: "failed", reason: "no page to make private"}'; return 0; }
   . "$SCRIPT_DIR/lib/mcp.sh"
-  share "$id" private || return 0
-  pub_record "$SHARED" "$(jq -r '.status_sig // ""' "$PUB" 2>/dev/null)"
+  local sig; sig="$(jq -r '.status_sig // ""' "$PUB" 2>/dev/null)"
+  # a restricted page stays restricted: the people this agent gave it lose it
+  if jq -e '.visibility == "restricted"' "$PUB" >/dev/null 2>&1; then
+    unshare "$id" "$(jq -c '.viewers // []' "$PUB")" || return 0
+    [ -n "$SHARED" ] && pub_record "$SHARED" "$sig" '[]'
+  fi
+  if ! jq -e '.visibility == "private" or .visibility == "restricted"' "$PUB" >/dev/null 2>&1; then
+    share "$id" private || return 0
+    pub_record "$SHARED" "$sig"
+  fi
   jq -c '{status: "private", id: .artifact_id}' "$PUB" 2>/dev/null || jq -nc '{status: "private"}'
 }
 
@@ -464,6 +482,19 @@ retract() {
 share() { # <id> <public|private>
   local rc
   jq -nc --arg id "$1" --arg v "$2" '{id: $id, visibility: $v}' > "$TMPD/share"
+  SHARED="$(mcp_call set_artifact_sharing "$TMPD/share")"; rc=$?
+  pub_rc "$rc" "$SHARED"
+}
+
+# set_artifact_sharing {id, remove_viewers}: the people this agent gave the
+# page (state.json agent_viewers) who still hold it; SHARED is empty when none
+unshare() { # <id> <the page's viewers, JSON>
+  local rc
+  SHARED=""
+  jq -c --argjson have "$2" --arg id "$1" '(.agent_viewers // []) as $m
+      | [$have[] | ascii_downcase | select(IN($m[]))] as $gone
+      | if $gone == [] then empty else {id: $id, remove_viewers: $gone} end' "$PUB" > "$TMPD/share" 2>/dev/null || : > "$TMPD/share"
+  [ -s "$TMPD/share" ] || return 0
   SHARED="$(mcp_call set_artifact_sharing "$TMPD/share")"; rc=$?
   pub_rc "$rc" "$SHARED"
 }
@@ -480,15 +511,17 @@ pub_rc() { # <rc> <answer>
   return 1
 }
 
-# the state after a publish or a sharing change: a private page has no link
-pub_record() { # <answer> <sig>
+# the state after a publish or a sharing change: a private page has no link;
+# <mine>, when given, replaces the people this agent gave the page
+pub_record() { # <answer> <sig> [<mine, JSON>]
   printf '%s' "$1" > "$TMPD/res"
-  pub_state --slurpfile r "$TMPD/res" --arg sig "$2" '
+  pub_state --slurpfile r "$TMPD/res" --arg sig "$2" --arg mine "${3:-}" '
     ($r[0] // {}) as $r
     | . + {artifact_id: ($r.id // .artifact_id),
            share_url: (if $r | has("visibility") then $r.shareUrl else ($r.shareUrl // .share_url) end),
            visibility: ($r.visibility // .visibility), viewers: ((($r.viewers // .viewers) // []) | map(ascii_downcase) | sort),
            published_at: $now, status_sig: $sig}
+    | if $mine == "" then . else .agent_viewers = ($mine | fromjson | map(ascii_downcase) | sort) end
     | del(.last_attempt, .last_error)'
 }
 
@@ -508,6 +541,11 @@ pub_failed() { # <reason>
   jq -nc --arg why "$1" '{status: "failed", reason: $why}'
 }
 
+# a restricted page that people this agent gave it still open
+agent_shared() {
+  jq -e '.visibility == "restricted" and ((.agent_viewers // []) as $m | any(.viewers[]?; IN($m[])))' "$PUB" >/dev/null 2>&1
+}
+
 # due: the dashboard is on, no failed attempt in the last 30 min, and the
 # status changed or the last publish is old
 publish_due() {
@@ -519,13 +557,14 @@ publish_due() {
   # off: due only to make a page published before private, once
   if [ "$VIS" = off ]; then
     [ -n "$(jq -r '.artifact_id // empty' "$PUB" 2>/dev/null)" ] \
-      && ! jq -e '.visibility == "private" or .visibility == "restricted"' "$PUB" >/dev/null 2>&1
+      && { ! jq -e '.visibility == "private" or .visibility == "restricted"' "$PUB" >/dev/null 2>&1 || agent_shared; }
     return
   fi
   [ -z "$at" ] && return 0
-  # a changed key is due at once; a page the owner restricted stays as it is
+  # a changed key is due at once; a page the owner restricted stays as it is,
+  # less the people this agent gave it under private
   case "$(jq -r '.visibility // "public"' "$PUB" 2>/dev/null)" in
-    ("$VIS"|restricted) ;; (*) return 0;; esac
+    ("$VIS") ;; (restricted) [ "$VIS" = private ] && agent_shared && return 0;; (*) return 0;; esac
   # a changed viewer list is due at once
   [ "$VIS" = restricted ] && [ "$(jq -c '.viewers // []' "$PUB" 2>/dev/null)" != "$(pub_viewers health_dashboard)" ] && return 0
   [ "$sig" != "$(jq -r '.sig // ""' "$STATUS" 2>/dev/null)" ] && return 0

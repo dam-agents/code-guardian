@@ -47,7 +47,7 @@ Never skip a task: one impossible this week (missing data, API error) is a
 4. Every other script check ([preflight.sh](../scripts/preflight.sh) audit
    mode — connectivity, scopes, deps, state, logs, hygiene, disk space and
    inodes of every volume a run writes to, skills, roster, definition
-   currency, benchmark integrity, work repo visibility, artifact visibility, memory budget, profile
+   currency, benchmark integrity, work repo visibility, artifact visibility, guide visibility, memory budget, profile
    currency, open definition issues) is triaged per task 1, never recomputed.
    Operator-only, never worked around:
    - a missing **token scope** — report what it breaks (README → **Token
@@ -61,7 +61,10 @@ Never skip a task: one impossible this week (missing data, API error) is a
      invalid until the set is retired ([benchmark.md](benchmark.md) →
      **Retiring a fixture set**); never retire it yourself.
 
-   Everything below is **yours**.
+   Everything below is **yours**. A `guide_visibility` **warn** is yours
+   too: give each guide it names the `review_guide` value
+   ([artifact.md](artifact.md) → **Visibility**), and report the count made
+   private or restricted, and each page left as it was with the reason.
 
 ### B. Platform & schedules
 

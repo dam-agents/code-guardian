@@ -14,7 +14,7 @@ them on one page. No model call.
 hours.jsonl       # one row of counts per UTC hour, 90 days
 incidents.jsonl   # one row per monitor condition, 90 days
 status.json       # the state of each service at the last tick
-state.json        # the published dashboard: artifact_id, share_url, published_at, status_sig
+state.json        # the published dashboard: artifact_id, share_url, visibility, viewers, agent_viewers, published_at, status_sig
 schedules.json    # the last list_schedules answer, trimmed
 dashboard.html    # the last published page
 ```
@@ -98,8 +98,12 @@ counts — no DAM error text).
   answers `not found`. Any other failure creates nothing and keeps the share
   URL. A page whose visibility or viewer list is not the key's gets
   `set_artifact_sharing` (a `restricted` page stays restricted unless the key
-  is `restricted` too); a changed key or list makes the publish due at once. A
-  private page keeps no share URL, so the alert DMs carry no link.
+  is `restricted` too); a changed key or list makes the publish due at once.
+  `state.json` keeps `agent_viewers`, the people the pass gave the page under
+  `restricted`: under `private` or `off` they are removed again with
+  `remove_viewers`, and the people the owner added stay. An answer with no
+  `visibility` under `private` gets `visibility: "private"`. A private page
+  keeps no share URL, so the alert DMs carry no link.
   Under `off`, a kept page that is not private yet is made private once
   ([artifact.md](artifact.md) → **Visibility**).
 - Every request of the pass ends 15 s before the gate's budget; the schedules

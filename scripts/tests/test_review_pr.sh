@@ -2549,6 +2549,19 @@ run_rp compose-brief 1
 assert_out_absent 'set_artifact_sharing' 'a guide already private is left alone'
 run_rp abort 1 "reset"
 
+# guide-sharing — a guide published before follows the key away from a round of its PR
+guide_setup guide_sharing '- review_guide: private'
+mkdir -p "$WORK/reviews"; printf '# PR #1: alpha PR\n<!-- artifact-guide: art_5 aaaaaaa https://dam.example.test/s/old -->\n\n## PR-local overrides\n\n' > "$WORK/reviews/pr-1.md"
+run_rp guide-sharing 1 --id art_6 --visibility private
+assert_jq '.outcome == "error"' 'an id that is not the recorded guide is refused'
+run_rp guide-sharing 1 --id art_5 --visibility restricted
+assert_jq '.outcome == "recorded" and .visibility == "restricted"' 'restricted is recorded'
+assert_file_contains "$WORK/reviews/pr-1.md" '<!-- artifact-guide-shared: art_5 restricted -->' 'the page has its people'
+assert_file_contains "$WORK/reviews/pr-1.md" '<!-- artifact-guide: art_5 aaaaaaa https://dam.example.test/s/old -->' 'and keeps its link'
+run_rp guide-sharing 1 --id art_5 --visibility private
+[ "$(sed -n 2p "$WORK/reviews/pr-1.md")" = '<!-- artifact-guide: art_5 aaaaaaa private -->' ] && ! grep -q 'artifact-guide-shared' "$WORK/reviews/pr-1.md" \
+  && printf 'ok   %s: private drops the link and the restricted line\n' "$CASE" || { printf 'FAIL %s: %s\n' "$CASE" "$(head -3 "$WORK/reviews/pr-1.md" | tr '\n' ' ')"; FAILED=1; }
+
 # review_guide: restricted — created private, then shared with the named people
 guide_setup guide_restricted '- review_guide: restricted' '- review_guide_viewers: Ann@x.com, desk'
 mkdir -p "$WORK/desk"; printf '| email | role | changed_utc |\n| --- | --- | --- |\n| bob@x.com | developer | - |\n' > "$WORK/desk/PEOPLE.md"

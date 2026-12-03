@@ -2449,6 +2449,24 @@ if [ "$MODE" = "audit" ]; then
     (*) check artifact_visibility warn "$REPO visibility unreadable and $pubs publish PUBLIC pages (docs/artifact.md → Visibility)";;
   esac; fi
 
+  # guides published before that do not follow review_guide yet: a PR with no
+  # later round never publishes its guide again (docs/artifact.md → Visibility)
+  case "$REVIEW_GUIDE" in (private|off) gwant=private;; (restricted) gwant=restricted;; (*) gwant="";; esac
+  gopen=""; gn=0
+  if [ -n "$gwant" ]; then
+    for gf in "$WORK"/reviews/pr-*.md; do
+      [ -f "$gf" ] || continue
+      gm="$(sed -nE 's/^<!-- artifact-guide: ([A-Za-z0-9_-]+) [0-9a-f]* https:[^ ]* -->$/\1/p' "$gf" | tail -1)"
+      [ -n "$gm" ] || continue
+      [ "$gwant" = restricted ] && grep -qxF "<!-- artifact-guide-shared: $gm restricted -->" "$gf" && continue
+      gn=$((gn+1)); [ "$gn" -le 50 ] || continue
+      gp="${gf##*/pr-}"; gopen="$gopen${gopen:+, }#${gp%.md} $gm"
+    done
+  fi
+  if [ "$gn" -eq 0 ]; then check guide_visibility ok "every guide published before follows review_guide${gwant:+ ($REVIEW_GUIDE)}"
+  else check guide_visibility warn "$gn guide page(s) published before still have their earlier visibility while review_guide is $REVIEW_GUIDE — make each $gwant (docs/artifact.md → Visibility): $gopen$([ "$gn" -gt 50 ] && printf ' (the first 50; the rest next week)')"
+  fi
+
   # count only STUCK silly-renames (>5min): a fresh .nfs* is a normal transient
   # from a concurrent data-file write and clears on its own; a stuck one means a
   # process holds a file open across unlinks (the churn 2.0.0 removed).

@@ -31,6 +31,11 @@ they are released history and stay as written.
 3. `work/desk/artifact.id` exists → publish a revision of
    `scripts/desk/page.html` at that id ([docs/desk.md](docs/desk.md) →
    **Publish**, step 3).
+4. When the operator sets `review_guide` to `restricted`, `private` or `off`,
+   give every guide published before that value now: the guides of PRs with
+   no later round publish no more ([docs/artifact.md](docs/artifact.md) →
+   **Visibility**, the `guide_visibility` list). The weekly audit does the
+   same from then on.
 
 ## 15.5.0 — 2026-12-03
 

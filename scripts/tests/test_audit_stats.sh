@@ -1468,4 +1468,22 @@ for v in private_default private_closed public; do
   esac
 done
 
+# --- guides published before follow review_guide (docs/artifact.md → Visibility) --
+for v in private restricted public; do
+  new_case "audit_guide_visibility_$v"
+  base_config "- review_guide: $v"
+  pr_json 1 "open PR" '[]' "1111111111111111111111111111111111111111" | open_prs_fx
+  printf '{"visibility":"private"}' | fx "api --hostname github.com repos/$TEST_REPO"
+  mkdir -p "$WORK/reviews"
+  printf '# PR #7: a\n<!-- artifact-guide: art_7 abc1234 https://dam.example.test/a/7 -->\n' > "$WORK/reviews/pr-7.md"
+  printf '# PR #8: b\n<!-- artifact-guide: art_8 abc1234 private -->\n' > "$WORK/reviews/pr-8.md"
+  printf '# PR #9: c\n<!-- artifact-guide: art_9 abc1234 https://dam.example.test/a/9 -->\n<!-- artifact-guide-shared: art_9 restricted -->\n' > "$WORK/reviews/pr-9.md"
+  run_preflight audit
+  case "$v" in
+    (private) assert_jq '.checks[] | select(.id == "guide_visibility") | .status == "warn" and (.detail | contains("#7 art_7") and contains("#9 art_9") and (contains("art_8") | not))' 'private: every guide with a link is listed';;
+    (restricted) assert_jq '.checks[] | select(.id == "guide_visibility") | .status == "warn" and (.detail | contains("#7 art_7") and (contains("art_9") | not))' 'restricted: a guide given its people is not listed again';;
+    (public) assert_jq '.checks[] | select(.id == "guide_visibility") | .status == "ok"' 'public: nothing to change';;
+  esac
+done
+
 finish

@@ -171,6 +171,10 @@ with their meaning and edit each page's list ([desk.md](desk.md) →
   `set_artifact_sharing {id, visibility: "restricted", add_viewers: <wanted,
   not on the page>, remove_viewers: <on the page, not wanted>}`, an empty
   array left out.
+- **`restricted` changed to `private` or `off`:** the page stays
+  restricted, so the people this agent gave it lose it:
+  `set_artifact_sharing {id, remove_viewers: <the earlier list, on the
+  page>}`. The people the owner added in the app keep it.
 - **`off` with a kept id:** `get_artifact {id}`; a `public` page →
   `set_artifact_sharing {id, visibility: "private"}`. Keep the id: the page
   stays in the library with its history and is never deleted for this.
@@ -180,7 +184,23 @@ with their meaning and edit each page's list ([desk.md](desk.md) →
 `health.sh` applies the same rule itself ([health.md](health.md) →
 **Publish**). A key changed in the direct session is applied to the kept
 pages in that session; a key changed on the Desk applies at each page's next
-publish — a guide at its PR's next round.
+publish. A guide publishes again only in a round of its PR, so the guides
+published before follow `review_guide` through the weekly audit's
+`guide_visibility` check, and through the direct session when the key
+changes there:
+
+- every `#<n> <id>` the check names (in the direct session: each
+  `work/reviews/pr-<n>.md` whose `artifact-guide` marker still has a link),
+  under `private` or `off` →
+  `set_artifact_sharing {id, visibility: "private"}`, then
+  `review-pr.sh guide-sharing <n> --id <id> --visibility private`: the
+  history marker loses its link, so no review, nudge or report links the
+  page again;
+- under `restricted` → the **`restricted`** step above with
+  `config.page_viewers.review_guide`, then `review-pr.sh guide-sharing <n>
+  --id <id> --visibility restricted`;
+- a refusal because the page is restricted by the owner, or gone → leave it
+  and name it in the report.
 
 ## Self-check
 
@@ -195,5 +215,6 @@ publish — a guide at its PR's next round.
   `rereview_requires_commits: enabled` the marker starts no round and holds
   no nudge.
 - Every page publishes with its key's visibility, a `restricted` page is left
-  as the owner set it, and `off` publishes nothing and makes a kept public page
-  private.
+  as the owner set it, less the people this agent gave it when the key is no
+  longer `restricted`, and `off` publishes nothing and makes a kept public
+  page private.

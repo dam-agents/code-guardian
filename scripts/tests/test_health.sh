@@ -386,6 +386,41 @@ ans '{"id":"art-1","visibility":"restricted","viewers":["a@x.com","b@x.com","z@x
 health publish
 check_eq "$(args_of set_artifact_sharing | jq -c '[.add_viewers, .remove_viewers]')" '[["c@x.com"],["z@x.com"]]' 'one call adds the new person and removes the one not on the list'
 
+OUT="$(cat "$WORK/health/state.json")"
+assert_jq '.agent_viewers == ["a@x.com","b@x.com","c@x.com"]' 'the people this agent gave the page are kept apart'
+
+h_case h_publish_unshare '- health_dashboard: private'
+record
+mkdir -p "$WORK/health"
+jq -nc --arg s "$(jq -r .sig "$WORK/health/status.json")" --arg t "$(iso_ago 60)" \
+  '{artifact_id: "art-1", share_url: "https://dam.example.test/a/s1", visibility: "restricted", viewers: ["a@x.com","o@x.com"], agent_viewers: ["a@x.com"], published_at: $t, status_sig: $s}' > "$WORK/health/state.json"
+health due && check_eq due due 'restricted to private with people this agent gave the page: due at once' || check_eq "not due" due 'restricted to private with people this agent gave the page: due at once'
+ans '{"id":"art-1","visibility":"restricted","viewers":["A@x.com","o@x.com"],"shareUrl":"https://dam.example.test/a/s1"}' > "$SANDBOX/mcp/update_artifact.json"
+ans '{"id":"art-1","visibility":"restricted","viewers":["o@x.com"],"shareUrl":"https://dam.example.test/a/s1"}' > "$SANDBOX/mcp/set_artifact_sharing.json"
+health publish
+check_eq "$(args_of set_artifact_sharing | jq -c .)" '{"id":"art-1","remove_viewers":["a@x.com"]}' 'only the people this agent gave the page lose it; the owner'"'"'s stay'
+OUT="$(cat "$WORK/health/state.json")"
+assert_jq '.agent_viewers == [] and .viewers == ["o@x.com"]' 'and none of them is left'
+health due && check_eq due "not due" 'then not due' || check_eq "not due" "not due" 'then not due'
+
+h_case h_publish_vis_missing '- health_dashboard: private'
+record
+mkdir -p "$WORK/health"; echo '{"artifact_id":"art-1","visibility":"public"}' > "$WORK/health/state.json"
+ans '{"id":"art-1","shareUrl":"https://dam.example.test/a/s1"}' > "$SANDBOX/mcp/update_artifact.json"
+ans '{"id":"art-1","visibility":"private","shareUrl":null}' > "$SANDBOX/mcp/set_artifact_sharing.json"
+health publish
+check_eq "$(args_of set_artifact_sharing | jq -c .)" '{"id":"art-1","visibility":"private"}' 'an answer with no visibility: a private key is set anyway'
+
+h_case h_retract_unshare '- health_dashboard: off'
+record
+mkdir -p "$WORK/health"; echo '{"artifact_id":"art-1","visibility":"restricted","viewers":["a@x.com"],"agent_viewers":["a@x.com"]}' > "$WORK/health/state.json"
+health due && check_eq due due 'off with people this agent gave the page: due' || check_eq "not due" due 'off with people this agent gave the page: due'
+ans '{"id":"art-1","visibility":"restricted","viewers":[]}' > "$SANDBOX/mcp/set_artifact_sharing.json"
+health publish
+check_eq "$(args_of set_artifact_sharing | jq -c .)" '{"id":"art-1","remove_viewers":["a@x.com"]}' 'they lose it, and the page stays restricted'
+check_eq "$(calls set_artifact_sharing)" 1 'with no refused private call'
+health due && check_eq due "not due" 'once' || check_eq "not due" "not due" 'once'
+
 h_case h_retract '- health_dashboard: off'
 record
 mkdir -p "$WORK/health"; echo '{"artifact_id":"art-1","share_url":"https://dam.example.test/a/s1"}' > "$WORK/health/state.json"
