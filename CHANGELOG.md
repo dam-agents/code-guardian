@@ -11,6 +11,27 @@ Consumed by the version check ([docs/persistence.md](docs/persistence.md) →
 Entries below 2.4.2 predate this format and also carry a **Changed** block;
 they are released history and stay as written.
 
+## 15.5.0 — 2026-12-03
+
+**Upgrade:**
+1. In `work/CONFIG.md`, rewrite the value `dam` to `public` for `audit_trend`,
+   `survey_report`, `benchmark_report`, `health_dashboard` and
+   `agent_manifest` (same meaning; a value other than `dam` stays). Idempotent.
+2. Tell the operator in chat, in one message: every published page now has
+   `public` | `restricted` (named people, `<key>_viewers`) | `private` |
+   `off`, with what each means
+   ([docs/artifact.md](docs/artifact.md) → **Visibility**), and the new key
+   `review_guide` (missing = `public`, today's behavior). Read the target
+   repository's visibility; when it is **private or internal** and any of
+   these pages is public (a missing `review_guide` included), say so first, in
+   bold, with that section's warning, and offer `restricted` or `private` for
+   each. Write a
+   value only on the operator's answer, then apply it to the kept pages
+   ([docs/config.md](docs/config.md) → **Changing a value**).
+3. `work/desk/artifact.id` exists → publish a revision of
+   `scripts/desk/page.html` at that id ([docs/desk.md](docs/desk.md) →
+   **Publish**, step 3).
+
 ## 15.4.1 — 2026-12-03
 
 **Upgrade:** `work/desk/artifact.id` exists → publish a revision of `scripts/desk/page.html` at

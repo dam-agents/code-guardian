@@ -328,12 +328,70 @@ h_case h_publish_off
 record
 health due && check_eq due "not due" 'health_dashboard missing: never due' || check_eq "not due" "not due" 'health_dashboard missing: never due'
 
+# --- visibility: public | restricted | private | off (docs/artifact.md → Visibility) ----------------
+ans() { jq -nc --argjson a "$1" '{content: [{type: "text", text: ($a | tojson)}]}'; }
+args_of() { jq -rs --arg t "$1" '[.[] | select(.params.name == $t)][-1].params.arguments' "$SANDBOX/mcp.log"; }
+
+h_case h_publish_private '- health_dashboard: private'
+record
+ans '{"id":"art-1","visibility":"private","shareUrl":null}' > "$SANDBOX/mcp/create_artifact.json"
+health publish
+assert_jq '.status == "published" and .share_url == null' 'a private dashboard publishes with no link'
+check_eq "$(args_of create_artifact | jq -r .visibility),$(calls set_artifact_sharing)" 'private,0' 'created private, no sharing call'
+
+h_case h_publish_switch '- health_dashboard: private'
+record
+mkdir -p "$WORK/health"
+jq -nc --arg s "$(jq -r .sig "$WORK/health/status.json")" --arg t "$(iso_ago 60)" \
+  '{artifact_id: "art-1", share_url: "https://dam.example.test/a/s1", visibility: "public", published_at: $t, status_sig: $s}' > "$WORK/health/state.json"
+health due && check_eq due due 'a changed key is due at once' || check_eq "not due" due 'a changed key is due at once'
+ans '{"id":"art-1","visibility":"public","shareUrl":"https://dam.example.test/a/s1"}' > "$SANDBOX/mcp/update_artifact.json"
+ans '{"id":"art-1","visibility":"private","shareUrl":null}' > "$SANDBOX/mcp/set_artifact_sharing.json"
+health publish
+check_eq "$(args_of set_artifact_sharing | jq -c .)" '{"id":"art-1","visibility":"private"}' 'the public page is made private'
+OUT="$(cat "$WORK/health/state.json")"
+assert_jq '.visibility == "private" and .share_url == null' 'and the old link is dropped, so no DM carries it'
+
+h_case h_publish_restricted_kept '- health_dashboard: public'
+record
+mkdir -p "$WORK/health"; echo '{"artifact_id":"art-1","visibility":"restricted"}' > "$WORK/health/state.json"
+ans '{"id":"art-1","visibility":"restricted","viewers":["a@x.com"],"shareUrl":"https://dam.example.test/a/s1"}' > "$SANDBOX/mcp/update_artifact.json"
+health publish
+check_eq "$(calls set_artifact_sharing)" 0 'a page the owner restricted stays restricted'
+
+h_case h_publish_restricted '- health_dashboard: restricted' '- health_dashboard_viewers: B@x.com, desk'
+record
+mkdir -p "$WORK/desk"; printf '| email | role | changed_utc |\n| --- | --- | --- |\n| a@x.com | developer | - |\n' > "$WORK/desk/PEOPLE.md"
+ans '{"id":"art-1","visibility":"private","viewers":[]}' > "$SANDBOX/mcp/create_artifact.json"
+ans '{"id":"art-1","visibility":"restricted","viewers":["a@x.com","b@x.com"],"shareUrl":"https://dam.example.test/a/s1"}' > "$SANDBOX/mcp/set_artifact_sharing.json"
+health publish
+check_eq "$(args_of create_artifact | jq -r .visibility)" private 'a restricted page is created private'
+check_eq "$(args_of set_artifact_sharing | jq -c .)" '{"id":"art-1","visibility":"restricted","add_viewers":["a@x.com","b@x.com"]}' 'then gets its people: the named one and everyone on the Desk'
+OUT="$(cat "$WORK/health/state.json")"
+assert_jq '.visibility == "restricted" and .viewers == ["a@x.com","b@x.com"]' 'the list is kept'
+health due && check_eq due "not due" 'the same list: not due' || check_eq "not due" "not due" 'the same list: not due'
+printf '| c@x.com | viewer | - |\n' >> "$WORK/desk/PEOPLE.md"
+health due && check_eq due due 'a person added on the Desk: due at once' || check_eq "not due" due 'a person added on the Desk: due at once'
+ans '{"id":"art-1","visibility":"restricted","viewers":["a@x.com","b@x.com","z@x.com"]}' > "$SANDBOX/mcp/update_artifact.json"
+health publish
+check_eq "$(args_of set_artifact_sharing | jq -c '[.add_viewers, .remove_viewers]')" '[["c@x.com"],["z@x.com"]]' 'one call adds the new person and removes the one not on the list'
+
+h_case h_retract '- health_dashboard: off'
+record
+mkdir -p "$WORK/health"; echo '{"artifact_id":"art-1","share_url":"https://dam.example.test/a/s1"}' > "$WORK/health/state.json"
+health due && check_eq due due 'off with a page published before: due' || check_eq "not due" due 'off with a page published before: due'
+ans '{"id":"art-1","visibility":"private","shareUrl":null}' > "$SANDBOX/mcp/set_artifact_sharing.json"
+health publish
+assert_jq '.status == "private" and .id == "art-1"' 'the page is made private'
+check_eq "$(calls update_artifact),$(calls create_artifact)" '0,0' 'and nothing is published'
+health due && check_eq due "not due" 'once' || check_eq "not due" "not due" 'once'
+
 # --- the monitor tick drives it ---------------------------------------------------------------------
 h_case h_tick '- health_dashboard: dam'
 ev 60 review info precheck "review gate: nothing to do"
 echo '{"content":[{"type":"text","text":"{\"id\":\"art-1\",\"shareUrl\":\"https://dam.example.test/a/s1\"}"}]}' > "$SANDBOX/mcp/create_artifact.json"
 OUT="$(henv bash "$REPO_ROOT/scripts/monitor.sh" 2>>"$STDERR_LOG")"
-assert_jq '.nothing_to_do == true and .config.health_dashboard == "dam"' 'an idle tick stays idle'
+assert_jq '.nothing_to_do == true and .config.health_dashboard == "public"' 'an idle tick stays idle (dam reads as public)'
 check_eq "$(calls create_artifact)" 1 'and publishes the dashboard'
 assert_file_contains "$WORK/logs/events-$(date -u +%Y-%m-%d).jsonl" '"event":"health","msg":"dashboard published → DAM art-1"' 'the publish is logged'
 OUT="$(henv bash "$REPO_ROOT/scripts/monitor.sh" 2>>"$STDERR_LOG")"

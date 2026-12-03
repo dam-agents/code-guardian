@@ -142,15 +142,14 @@ fi
 . "$SCRIPT_DIR/lib/common.sh"
 . "$SCRIPT_DIR/lib/skills.sh"
 . "$SCRIPT_DIR/lib/harness.sh"   # cg_harness — the audit's harness_adapter check
-# report surface keys (docs/config.md): `off` publishes nothing, anything else
-# publishes to the DAM Artifact Library — a legacy value is logged, not fatal
+# a publish key (docs/artifact.md → Visibility): public | restricted |
+# private | off; an
+# unknown value publishes nothing and is logged, not fatal
 report_surface() { # <key> <var>
-  local v; v="$(cfg "$1")"
-  case "$v" in
-    (''|dam) printf -v "$2" dam;;
-    (off) printf -v "$2" off;;
-    (*) printf -v "$2" dam; log "$1 '$v' is not dam | off — publishing to dam";;
-  esac
+  local v d; v="$(cfg "$1")"
+  d="$(printf '%s\n' $PUB_KEYS | sed -n "s/^$1=//p")"
+  printf -v "$2" '%s' "$(pub_vis "$1" "${d:-public}")"
+  case "$v" in (''|public|restricted|private|off|dam) ;; (*) log "$1 '$v' is not public | restricted | private | off — publishing nothing";; esac
 }
 
 # benchmark run lock: BENCH_LOCK_TTL_MIN and the one age read, shared by the
@@ -560,6 +559,7 @@ SKIP_HUMAN_REVIEWED="$(cfg skip_human_reviewed)"; [ "$SKIP_HUMAN_REVIEWED" = ena
 # rereview_requires_commits: enabled = no second review at a reviewed SHA (docs/config.md)
 REREVIEW_REQUIRES_COMMITS="$(cfg rereview_requires_commits)"; [ "$REREVIEW_REQUIRES_COMMITS" = enabled ] || REREVIEW_REQUIRES_COMMITS=disabled
 GUIDE_LABEL="$(cfg guide_label)"   # empty/missing = the review guide follows the triage alone
+REVIEW_GUIDE="$(pub_vis review_guide public)"   # off = no guide page, no guide round (docs/artifact.md → Visibility)
 SLACK="$(cfg slack_notifications)"
 ESCALATION_OWNER="$(cfg escalation_owner)"
 MONITOR_OWNER="$(cfg monitor_owner)"
@@ -637,21 +637,27 @@ WATCH_RULES="$(cfg_table 'Watch rules' | while IFS='|' read -r _ id wf notify no
       '{id:$id, watch_for:$w, notify:$n, note:$note}'
   done | jq -s .)"; [ -n "$WATCH_RULES" ] || WATCH_RULES='[]'
 report_surface audit_trend AUDIT_TREND
-CONFIG_JSON="$(jq -nc --arg repo "$REPO" --arg host "$REPO_HOST" --arg bot "$BOT_LOGIN" --arg name "$BOT_NAME" \
+# the viewer list of each restricted page (docs/artifact.md → Visibility)
+PAGE_VIEWERS='{}'
+for kv in $PUB_KEYS; do
+  [ "$(pub_vis "${kv%%=*}" "${kv#*=}")" = restricted ] || continue
+  PAGE_VIEWERS="$(printf '%s' "$PAGE_VIEWERS" | jq -c --arg k "${kv%%=*}" --argjson v "$(pub_viewers "${kv%%=*}")" '. + {($k): $v}')"
+done
+CONFIG_JSON="$(jq -nc --argjson pv "$PAGE_VIEWERS" --arg repo "$REPO" --arg host "$REPO_HOST" --arg bot "$BOT_LOGIN" --arg name "$BOT_NAME" \
   --arg marker "$REVIEW_MARKER" --arg lbl "$REREVIEW_LABEL" --arg dlbl "$REREVIEW_DELTA_LABEL" --arg trig "$(cfg rereview_trigger)" --arg urg "$URGENT_LABEL" \
   --arg prog "$PROGRESS" --arg ci "$CI_TRIAGE" --arg rd "$(cfg review_dispatch)" --arg sa "$(cfg session_awareness)" --arg mr "$(cfg mention_replies)" --arg ma "$(cfg mention_authors)" --arg gl "$GUIDE_LABEL" \
   --arg slack "$SLACK" --arg audit "$(cfg audit_report)" --arg atr "$AUDIT_TREND" --arg dis "$(cfg definition_issues)" --arg aig "$(cfg audit_infographic)" --arg cdp "$(cfg channel_definition_prs)" \
   --arg eo "$ESCALATION_OWNER" --arg mo "$MONITOR_OWNER" --argjson stall "$STALL_ALERT_THRESHOLD" --argjson raf "$ANOMALY_FACTOR" \
   --argjson mat "$MODEL_ALERT_THRESHOLD" --argjson gat "$GITHUB_ALERT_THRESHOLD" --argjson cat "$CLASSIFIER_ALERT_THRESHOLD" \
-  --arg msd "$(cfg monitor_slack_direct)" --arg hd "$(cfg health_dashboard)" --arg aman "$(cfg agent_manifest)" \
+  --arg msd "$(cfg monitor_slack_direct)" --arg hd "$(pub_vis health_dashboard off)" --arg aman "$(pub_vis agent_manifest public)" --arg rg "$REVIEW_GUIDE" \
   --arg ll "$(cfg log_level)" --arg def "$(cfg definition_repo)" --arg db "$DEFINITION_BRANCH" --arg pp "$PROJECT_PROFILE" \
   --arg wr "$WORK_REPO" --arg ss "$(cfg shepherd_scope)" --arg hp "$(cfg human_review_paths | tr -d '`')" \
   --arg am "$(cfg auto_merge)" --arg aml "$(cfg auto_merge_label)" --arg amx "$(cfg auto_merge_max_lines)" --arg amm "$(cfg auto_merge_method)" \
   --arg af "$(cfg agent_fixes)" --arg afl "$(cfg agent_fix_label)" --arg aar "$(cfg approve_after_rounds)" --arg shr "$SKIP_HUMAN_REVIEWED" --arg rrc "$REREVIEW_REQUIRES_COMMITS" \
   --arg ghv "$(cfg github_verdict)" \
-  --arg bench "$(cfg benchmark)" --arg bj "$(cfg benchmark_judge)" --arg br "$(cfg benchmark_report)" \
+  --arg bench "$(cfg benchmark)" --arg bj "$(cfg benchmark_judge)" --arg br "$(pub_vis benchmark_report public)" \
   --arg brm "$(cfg benchmark_reference_model)" --arg bmp "$(cfg benchmark_max_parallel)" --arg bdr "$(cfg benchmark_decision_rule)" \
-  --arg mrn "$(cfg merge_ready_nudge)" --arg sv "$(cfg survey)" --arg sr "$(cfg survey_report)" --arg srf "$(cfg survey_report_findings)" --arg sid "$(cfg survey_interval_days)" \
+  --arg mrn "$(cfg merge_ready_nudge)" --arg sv "$(cfg survey)" --arg sr "$(pub_vis survey_report public)" --arg srf "$(cfg survey_report_findings)" --arg sid "$(cfg survey_interval_days)" \
   --arg db2 "$(cfg daily_brief)" --arg bl "$(cfg brief_language)" \
   --arg tl "$(token_login)" --argjson skills "$SKILLS_TABLE" --argjson watches "$WATCH_RULES" \
   --arg ah "$(cfg active_hours)" --arg ad "$(cfg active_days)" --arg ria "$(cfg review_interval_active)" --argjson riq "$REVIEW_INTERVAL_QUIET" '
@@ -677,8 +683,8 @@ CONFIG_JSON="$(jq -nc --arg repo "$REPO" --arg host "$REPO_HOST" --arg bot "$BOT
    stall_alert_threshold:$stall, review_anomaly_factor:$raf,
    model_alert_threshold:$mat, github_alert_threshold:$gat, classifier_alert_threshold:$cat,
    monitor_slack_direct:(if $msd=="enabled" then "enabled" else "disabled" end),
-   health_dashboard:(if $hd=="dam" then "dam" else "off" end),
-   agent_manifest:(if $aman=="off" then "off" else "dam" end),
+   health_dashboard:$hd,
+   agent_manifest:$aman, review_guide:$rg, page_viewers:$pv,
    log_level:(if $ll=="" then "info" else $ll end), definition_repo:(if $def=="" then null else $def end), definition_branch:$db,
    work_repo:(if $wr=="" then null else $wr end),
    shepherd_scope:(if $ss=="all" then "all" else "needs_human" end),
@@ -690,12 +696,12 @@ CONFIG_JSON="$(jq -nc --arg repo "$REPO" --arg host "$REPO_HOST" --arg bot "$BOT
    agent_fixes:(if $af=="enabled" and $afl!="" then "enabled" else "disabled" end),
    agent_fix_label:(if $afl=="" then null else $afl end),
    project_profile:$pp, benchmark:(if $bench=="" then "disabled" else $bench end),
-   benchmark_judge:(if $bj=="" then "off" else $bj end), benchmark_report:(if $br=="off" then "off" else "dam" end),
+   benchmark_judge:(if $bj=="" then "off" else $bj end), benchmark_report:$br,
    benchmark_reference_model:(if $brm=="" then null else $brm end),
    benchmark_max_parallel:(if ($bmp|test("^[1-9][0-9]*$")) then ($bmp|tonumber) else 8 end),
    benchmark_decision_rule:(if ($bdr|test("^(cheapest_not_worse|best_quality|cost_cap:[0-9]+([.][0-9]+)?)$")) then $bdr else "cheapest_not_worse" end),
    merge_ready_nudge:(if $mrn=="enabled" then "enabled" else "disabled" end),
-   survey:(if $sv=="enabled" then "enabled" else "disabled" end), survey_report:(if $sr=="off" then "off" else "dam" end),
+   survey:(if $sv=="enabled" then "enabled" else "disabled" end), survey_report:$sr,
    survey_report_findings:(if $srf=="enabled" then "enabled" else "disabled" end),
    survey_interval_days:(if ($sid|test("^[0-9]+$")) then ($sid|tonumber) else 7 end),
    daily_brief:(if $db2=="enabled" then "enabled" else "disabled" end), brief_language:(if $bl=="" then "English" else $bl end),
@@ -1149,6 +1155,19 @@ desk_people_reviews() {
     || { rm -f "$f.tmp"; log_warn "work/desk/people-reviews.json could not be written"; }
 }
 
+# The target repository's visibility, for the Desk's warning at a public page
+# of a private repository (docs/artifact.md → Visibility): one GET a day, only
+# where the Desk is set up.
+REPO_VISIBILITY_EVERY_S=86400
+desk_repo_visibility() {
+  local f="$WORK/desk/repo.json" age v
+  [ -d "$WORK/desk" ] || return 0
+  age="$(state_lock_age "$f" 2>/dev/null)" && [ "$age" -lt "$REPO_VISIBILITY_EVERY_S" ] && return 0
+  v="$(repo_visibility "$REPO_HOST/$REPO")"
+  jq -n --arg at "$NOW_ISO" --arg r "$REPO" --arg v "$v" '{at: $at, repo: $r, visibility: $v}' > "$f.tmp" 2>/dev/null \
+    && mv -f "$f.tmp" "$f" || rm -f "$f.tmp"
+}
+
 if [ "$MODE" = "review" ]; then
   REVIEWS_DUE='[]'; CLEANUPS_DUE='[]'; SELFHEALS_DUE='[]'; PRUNES_DUE='[]'; ALERTS_DUE='[]'; MENTIONS_DUE='[]'; SKILLS='{}'
   CI_FAILURES_DUE='[]'
@@ -1299,14 +1318,14 @@ if [ "$MODE" = "review" ]; then
       # A guide label that no review round saw yet asks for the guide now
       # (docs/artifact.md → Review guide).
       has_guide=0
-      [ "$draft" != true ] && [ "$row_status" != "in_progress" ] && [ -n "$GUIDE_LABEL" ] \
+      [ "$REVIEW_GUIDE" != off ] && [ "$draft" != true ] && [ "$row_status" != "in_progress" ] && [ -n "$GUIDE_LABEL" ] \
         && printf '%s' "$labels" | tr ',' '\n' | grep -qxF "$GUIDE_LABEL" \
         && ! guide_label_seen "$WORK/reviews/pr-$n.md" && has_guide=1
       # a `needs-human` review of this head that published no guide owes one;
       # rereview_requires_commits: enabled posts no second review at one head
       # for it (an unseen guide_label above still starts a guide round)
       has_owed=0
-      [ "$REREVIEW_REQUIRES_COMMITS" = disabled ] \
+      [ "$REREVIEW_REQUIRES_COMMITS" = disabled ] && [ "$REVIEW_GUIDE" != off ] \
         && [ "$draft" != true ] && [ "$row_status" = "done" ] && [ "$row_sha" = "$sha" ] \
         && guide_owed "$WORK/reviews/pr-$n.md" && has_owed=1
 
@@ -1963,6 +1982,7 @@ if [ "$MODE" = "review" ]; then
   fi
 
   desk_people_reviews
+  desk_repo_visibility
   apply_holds mentions
   emit "$REVIEWS_DUE" "$CLEANUPS_DUE" "$SELFHEALS_DUE" "$PRUNES_DUE" '[]' "$ALERTS_DUE" "$MENTIONS_DUE" "$SKILLS"
   exit 0
@@ -2198,9 +2218,11 @@ if [ "$MODE" = "shepherd" ]; then
         due=0; new_status="${status:-watching}"; next_level="$level"
         log "PR #$n: guide round due — the reviewer nudge waits for the guide"
       else
-        guide="$(grep -o '^<!-- artifact-guide: [A-Za-z0-9_-]* [0-9a-f]* https://[^ ]* -->' "$WORK/reviews/pr-$n.md" 2>/dev/null \
-          | head -1 | jq -Rc 'split(" ") | {sha:.[3], url:.[4]}' 2>/dev/null)"
-        [ -z "$guide" ] && [ "$(printf '%s' "$brief" | jq -r '.class // ""' 2>/dev/null)" = "needs-human" ] \
+        # a private guide (url `private`) has no link a reviewer can open
+        gmk="$(grep -oE '^<!-- artifact-guide: [A-Za-z0-9_-]+ [0-9a-f]* (https://[^ ]*|private) -->' "$WORK/reviews/pr-$n.md" 2>/dev/null | head -1)"
+        case "$gmk" in (*' private -->') ;; (?*) guide="$(printf '%s' "$gmk" | jq -Rc 'split(" ") | {sha:.[3], url:.[4]}' 2>/dev/null)";; esac
+        [ -z "$gmk" ] && [ "$(printf '%s' "$brief" | jq -r '.class // ""' 2>/dev/null)" = "needs-human" ] \
+          && [ "$REVIEW_GUIDE" != off ] \
           && log_warn "PR #$n: no review guide published — the reviewer nudge goes without its link"
       fi
     fi
@@ -2411,6 +2433,21 @@ if [ "$MODE" = "audit" ]; then
       (*) check work_repo_visibility warn "$WORK_REPO visibility unreadable — benchmark runs stop until it reads private";;
     esac
   else check work_repo ok "local-only persistence (no work_repo)"; fi
+
+  # a page anyone with its link opens, of a repository not everyone may read
+  # (docs/artifact.md → Visibility); the interface card is public by design
+  pubs=""
+  for kv in $PUB_KEYS; do
+    [ "${kv%%=*}" = agent_manifest ] && continue
+    [ "$(pub_vis "${kv%%=*}" "${kv#*=}")" = public ] && pubs="$pubs${pubs:+, }${kv%%=*}"
+  done
+  tr_vis="$(repo_visibility "$REPO_HOST/$REPO")"
+  if [ -z "$pubs" ]; then check artifact_visibility ok "no page publishes public"
+  else case "$tr_vis" in
+    (public) check artifact_visibility ok "$REPO is public; public pages: $pubs";;
+    (private|internal) check artifact_visibility warn "$REPO is $(printf '%s' "$tr_vis" | tr 'a-z' 'A-Z') but $pubs publish PUBLIC pages: anyone who has a link reads its code and review notes there, with no sign-in; operator: set them to private or off (docs/artifact.md → Visibility)";;
+    (*) check artifact_visibility warn "$REPO visibility unreadable and $pubs publish PUBLIC pages (docs/artifact.md → Visibility)";;
+  esac; fi
 
   # count only STUCK silly-renames (>5min): a fresh .nfs* is a normal transient
   # from a concurrent data-file write and clears on its own; a stuck one means a

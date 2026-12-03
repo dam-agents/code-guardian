@@ -138,14 +138,14 @@ base_config '- benchmark: enabled'
 seed_full_set
 run_preflight benchmark
 assert_jq '.benchmark_due.judge == "off"' 'judge defaults to off'
-assert_jq '.benchmark_due.report == "dam"' 'report defaults to dam'
+assert_jq '.benchmark_due.report == "public"' 'report defaults to public'
 
 new_case benchmark_legacy_report_value
 base_config '- benchmark: enabled' '- benchmark_report: gist,dam'
 seed_full_set
 run_preflight benchmark
-assert_jq '.benchmark_due.report == "dam"' 'a legacy value publishes to dam'
-assert_jq '.logs | any(contains("benchmark_report") and contains("publishing to dam"))' 'the legacy value is logged'
+assert_jq '.benchmark_due.report == "off"' 'an unknown value publishes nothing'
+assert_jq '.logs | any(contains("benchmark_report") and contains("publishing nothing"))' 'the unknown value is logged'
 
 new_case benchmark_live_run_lock_holds
 base_config '- benchmark: enabled'

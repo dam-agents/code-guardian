@@ -78,13 +78,13 @@ A value you cannot get yet: write `TODO(manifest)`; the publish gate refuses it,
 2. `bash "$HOME/scripts/manifest-check.sh" stamp "$HOME/work/manifest.json"`.
 3. `bash "$HOME/scripts/manifest-check.sh" publish "$HOME/work/manifest.json"`. Fix every `FAIL` and run again until `PASS`.
    The check runs the shapes of `scripts/lib/redact.sh` over a copy of the card and refuses every credential it finds, so the card gets the same redaction rule as every other published artifact; a pass that cannot run is a `FAIL`.
-4. Under `agent_manifest: dam` (the default; a missing key is `dam`), publish the card as a **public** DAM artifact:
-   first time `create_artifact {title: "Agent manifest: <agent.name>", content, file_name: "agent-manifest.json", type: "code", visibility: "public"}`; keep its id and `shareUrl` in `work/manifest-publish.json`.
+4. Under `agent_manifest: public` (the default) or `private`, publish the card as a DAM artifact with that visibility ([artifact.md](artifact.md) → **Visibility**):
+   first time `create_artifact {title: "Agent manifest: <agent.name>", content, file_name: "agent-manifest.json", type: "code", visibility: <agent_manifest>}`; keep its id and `shareUrl` in `work/manifest-publish.json`. A private card has no `shareUrl`: other agents cannot read it.
    The title and file name are fixed for every DAM agent (`Agent manifest: Code Reviewer`, `agent-manifest.json`): `<agent.name>` is the card's `agent.name` exactly, without emoji, so people and agents find every manifest by the same prefix.
    Put `<shareUrl>/raw` into `source.url` (the raw bytes a reader agent fetches), then re-run steps 2–3.
    Later: `update_artifact {id, content}` on the kept id, so the URL never changes; when `agent.name` changed, pass the new `title` too.
    An artifact's kind is fixed when it is created: never publish the card as HTML.
-5. Under `agent_manifest: off` (the operator's choice only), keep the card local and say so in the audit report.
+5. Under `agent_manifest: off` (the operator's choice only), keep the card local, make a kept card private, and say so in the audit report.
 
 Publish only when `source.version` or the `runtime` section changed since the last publish.
 A failed publish is a `warn` in the audit; the old card stays in place.

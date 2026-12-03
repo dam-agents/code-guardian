@@ -13,8 +13,8 @@ created on the first publish — registered only under the owner's **"artifact
 library" experimental flag**. **Best-effort**: a missing DAM surface never
 fails the run or delays the post.
 
-> ⚠️ **Publishes to a public surface.** A `visibility:"public"` DAM artifact is
-> reachable by anyone with its `shareUrl`.
+Who opens the page is `review_guide` ([config.md](config.md)): see
+**Visibility** below. Under `off` no guide skill runs and no guide round starts.
 
 **The gate is the review's triage.** The page first publishes only when this
 review's `meta.json` triage is `needs-human` (a `human_review_paths` match is a
@@ -91,12 +91,14 @@ this PR's paths, id and line:
 4. **Publish** — `list_artifact_folders` → the folder named `PR review
    artifacts`; when none, `create_artifact_folder {name: "PR review artifacts"}`.
    The history file carries a guide id → `update_artifact {id, upload_ref,
-   folder_id}`, a new version behind the same link, which also moves a guide
+   folder_id}`, a new version of the same artifact, which also moves a guide
    published outside the folder; an update that fails because the artifact is
    gone → create it as new. No id → `create_artifact {title: "PR #<n> review
-   guide", upload_ref, folder_id, type: "html", visibility: "public"}`. A
+   guide", upload_ref, folder_id, type: "html", visibility: <review_guide>}`. A
    failing folder call → publish without `folder_id`; the run does not fail.
-5. **Record** — `review-pr.sh guide <n> --id <id> --url <shareUrl>` writes
+   The page then follows the key (**Visibility** → **Apply**).
+5. **Record** — `review-pr.sh guide <n> --id <id> --url <shareUrl>` (`--url
+   private` when the last answer has no `shareUrl`) writes
    `<!-- artifact-guide: <id> <sha7> <url> -->` right after the title of
    `reviews/pr-<n>.md`, stores the published page as
    `reviews/pr-artifacts/pr-<n>.guide.html`, and logs the `guide` event
@@ -104,7 +106,9 @@ this PR's paths, id and line:
    the post, so a review that does not post still leaves the id for the next
    round's update and for the prune.
 6. **Section** — the single line
-   `📊 [Visual guide for the human reviewer](<shareUrl>) — <what the person must judge> (about <N> min)`.
+   `📊 [Visual guide for the human reviewer](<shareUrl>) — <what the person must judge> (about <N> min)`;
+   with no `shareUrl`, the line names the page as private in the owner's
+   library, with no link.
 
 Any step that fails → drop the section, run `review-pr.sh guide <n> --skipped
 skill-errored` (a `guide` warn event), and post the review without the guide.
@@ -121,6 +125,63 @@ it describes. This refresh is upkeep, not a review-content call.
 **Retention** — the prune deletes the guide with the PR's other state
 ([review-bookkeeping.md](review-bookkeeping.md) → **Pruning**).
 
+## Visibility
+
+Every page this agent publishes to the DAM Artifact Library has one key in
+`work/CONFIG.md` ([config.md](config.md)): `review_guide`, `audit_trend`,
+`survey_report`, `benchmark_report`, `health_dashboard`, `agent_manifest`.
+Each takes `public` | `restricted` | `private` | `off`; `dam` is the earlier
+name of `public`, and any other value reads as `off`. A `restricted` page's
+people are `<key>_viewers`: comma-separated email addresses, and `desk` for
+every email on the Desk's People list (`work/desk/PEOPLE.md`, also the people
+added there later); at most 100. The Desk's Settings show the same choices
+with their meaning and edit each page's list ([desk.md](desk.md) →
+**Settings**).
+
+| Value | Who opens the page | What it means for the operator |
+| --- | --- | --- |
+| `public` | anyone who has its link, with **no sign-in** | The link cannot be guessed, but it goes where the agent posts it — a review on GitHub, a Slack message, an audit report — and anyone it is passed on to opens the page, inside the organization or outside it. |
+| `restricted` | the owner and the people on `<key>_viewers`, after they **sign in** with that email address | The link goes where `public`'s does, but anyone not on the list is refused. Only the owner makes the page `private` or `public` again, in the app's Share dialog: the agent changes only its list. |
+| `private` | the owner, in the DAM app | No link exists: the review and the reports name the page and say it is private. The owner shares it in the app's Share dialog — with named people who sign in (`restricted`), or with a link — and the agent keeps that choice. |
+| `off` | nobody: nothing is published | The local copy and the history in `work/` stay. A page published before turns private. |
+
+> 🔴 **A private repository with a public page.** A review guide shows the PR's
+> code, its findings and every reviewer's notes; a survey page shows the areas
+> of the code and, under `survey_report_findings: enabled`, its security weak
+> points; the trend, benchmark and health pages show the repository's name,
+> numbers and PR titles. With `public`, **anyone who has the link reads them
+> with no sign-in** — a forwarded link, a pasted review, a browser history. A
+> private repository's pages are `private` or `off` unless the operator
+> decided otherwise with this in view; `restricted` gives the page to named
+> people only. Onboarding asks with this warning, the
+> weekly audit's `artifact_visibility` check reports every public page of a
+> private repository, and the Desk shows it in red. The interface card
+> (`agent_manifest`) holds no code and no findings, and is public by design.
+
+**Apply** — at every publish of a page, with `<v>` its key's value:
+
+- **Create:** `create_artifact {…, visibility: "<v>"}`; for `restricted`,
+  `visibility: "private"`, then the list below.
+- **Update:** the answer of `update_artifact` carries `visibility` and
+  `viewers`. When it is not `<v>` → `set_artifact_sharing {id, visibility:
+  "<v>"}`, except on a `restricted` page, which only the owner opens up or
+  closes: leave it and name it in the run's report.
+- **`restricted`:** unless the answer is `restricted` with exactly the
+  wanted list (preflight's `config.page_viewers.<key>`) →
+  `set_artifact_sharing {id, visibility: "restricted", add_viewers: <wanted,
+  not on the page>, remove_viewers: <on the page, not wanted>}`, an empty
+  array left out.
+- **`off` with a kept id:** `get_artifact {id}`; a `public` page →
+  `set_artifact_sharing {id, visibility: "private"}`. Keep the id: the page
+  stays in the library with its history and is never deleted for this.
+- **The link:** the `shareUrl` of the last answer, or none. A page with none
+  is named as private wherever its link would go.
+
+`health.sh` applies the same rule itself ([health.md](health.md) →
+**Publish**). A key changed in the direct session is applied to the kept
+pages in that session; a key changed on the Desk applies at each page's next
+publish — a guide at its PR's next round.
+
 ## Self-check
 
 - First published only under a `needs-human` triage or the `guide_label`,
@@ -133,3 +194,6 @@ it describes. This refresh is upkeep, not a review-content call.
   guide round, unless it was that guide round itself; under
   `rereview_requires_commits: enabled` the marker starts no round and holds
   no nudge.
+- Every page publishes with its key's visibility, a `restricted` page is left
+  as the owner set it, and `off` publishes nothing and makes a kept public page
+  private.

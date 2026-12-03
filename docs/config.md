@@ -155,6 +155,15 @@ exception (`benchmark_judge`).
   default set — builds and keeps current a visual page for the human reviewer
   of a `needs-human` PR, published to the DAM Artifact Library
   ([skills.md](skills.md) → **Guide skills**, [artifact.md](artifact.md) → **Review guide**).
+- **`review_guide`** — who opens the review guide page: `public` |
+  `restricted` | `private` | `off`. **Missing = `public`.** `off` runs no guide
+  skill and starts no guide round. What each value means, and the warning for
+  a private repository: [artifact.md](artifact.md) → **Visibility**.
+- **`<publish key>_viewers`** — for each publish key under `restricted`
+  (`review_guide_viewers`, `audit_trend_viewers`, …): comma-separated email
+  addresses, `desk` for everyone on the Desk's People list. **Missing = none:**
+  only the owner opens the page ([artifact.md](artifact.md) →
+  **Visibility**).
 - **`guide_label`** — a label a human adds to ask for the review guide of a PR
   whatever the review's triage. **Missing = the triage alone decides.** It
   stays on the PR; when no review round saw it yet, it starts a delta round
@@ -224,20 +233,19 @@ exception (`benchmark_judge`).
 - **`audit_report`** — `enabled` (default) | `disabled`. Gates the weekly audit
   run. The report goes to Slack only under `slack_notifications: enabled`,
   otherwise to the chat UI.
-- **`audit_trend`** — publish surface for the weekly trend artifact, updated
-  in place so its URL stays stable: `dam` (default) | `off`. `dam` is
-  best-effort ([artifact.md](artifact.md)); `off` keeps the history and the
-  local report and publishes nothing ([trends.md](trends.md)). Any other value
-  publishes to `dam` and is logged.
+- **`audit_trend`** — who opens the weekly trend page ([trends.md](trends.md)),
+  updated in place: `public` | `restricted` | `private` | `off`. **Missing =
+  `public`.** `off` keeps the history and the local report. Every publish key, its values
+  and their meaning: [artifact.md](artifact.md) → **Visibility**.
 - **`audit_infographic`** — `enabled` | `disabled`. **Missing = `disabled`.**
   Attaches the weekly report's *Week in numbers* to the Slack post as one
   picture and keeps only the numbers the picture leaves out as text
   ([audit.md](audit.md) → **Infographic**). Needs
   `slack_notifications: enabled` and a headless Chrome or Chromium on the pod.
-- **`agent_manifest`** — publish surface for the public interface card
-  ([manifest.md](manifest.md)), updated in place so its URL stays stable:
-  `dam` (default) | `off`. **Missing = `dam`**; any other value publishes to
-  `dam` and is logged. `off` keeps the card in `work/` and publishes nothing.
+- **`agent_manifest`** — who opens the interface card
+  ([manifest.md](manifest.md)), updated in place: `public` | `restricted` |
+  `private` | `off`, as `audit_trend`. **Missing = `public`.** `off` keeps the
+  card in `work/`.
 - **`definition_issues`** — `enabled` | `disabled`. **Missing = `disabled`.**
   Whether the agent files anonymous tracking issues on `definition_repo` for
   the audit's definition bugs and channel-refused change requests
@@ -249,14 +257,15 @@ exception (`benchmark_judge`).
 - **`survey`** — `enabled` | `disabled`. **Missing = `disabled`.** The weekly
   security pass over one area of the repository as it stands, reporting only
   blocking findings ([survey.md](survey.md)).
-- **`survey_report`** — publish surface for the accumulated survey artifact:
-  `dam` (default) | `off`, as `audit_trend`.
+- **`survey_report`** — who opens the accumulated survey page: `public` |
+  `restricted` | `private` | `off`, as `audit_trend`. **Missing = `public`.**
 - **`survey_report_findings`** — `enabled` | `disabled`. **Missing =
   `disabled`.** Whether the survey artifact shows the findings themselves —
   severity, summary, **Fix:** line, code location linked to the commit the
-  pass read — or stays an index of areas and passes. The artifact is public to
-  anyone with its URL ([artifact.md](artifact.md)): enable it only for a
-  repository whose code and weak points may be read there.
+  pass read — or stays an index of areas and passes. Under `survey_report:
+  public` anyone with the link reads them ([artifact.md](artifact.md) →
+  **Visibility**): enable it only for a repository whose weak points may be
+  read there.
 - **`survey_interval_days`** — the floor between two passes. **Missing or
   unparseable = `7`.** It bounds a drifting cron; the floor is 6 hours short of
   the full interval, because the ledger records the end of a pass.
@@ -297,8 +306,8 @@ exception (`benchmark_judge`).
   **Missing or unknown = `cheapest_not_worse`** (the cheapest model not
   significantly worse than the best one) ([benchmark.md](benchmark.md) →
   **Decision rule**).
-- **`benchmark_report`** — publish surface for the accumulated report
-  artifact: `dam` (default) | `off`, as `audit_trend`.
+- **`benchmark_report`** — who opens the accumulated benchmark page: `public` |
+  `restricted` | `private` | `off`, as `audit_trend`. **Missing = `public`.**
 - **`## Benchmark model prices` table** — optional per-MTok USD prices keyed by
   model id, for the `est $` column of the benchmark report and the weekly
   trend artifact, and the `cost` rule of the review anomaly alert
@@ -345,10 +354,10 @@ its default ([monitor.md](monitor.md) → **The alerts**).
   ([monitor.md](monitor.md) → **Direct delivery**). Needs
   `slack_notifications: enabled` and the owner's roster `slack_id`; without
   them the session delivers.
-- **`health_dashboard`** — `dam` | `off`. **Missing = `off`**, and any other
-  value reads as `off`. The monitor's pass publishes the health dashboard to
-  the DAM Artifact Library and updates it in place ([health.md](health.md) →
-  **Publish**). `off` keeps the history and publishes nothing.
+- **`health_dashboard`** — who opens the health dashboard: `public` |
+  `restricted` | `private` | `off`, as `audit_trend`. **Missing = `off`.** The
+  monitor's pass publishes it and updates it in place ([health.md](health.md)
+  → **Publish**). `off` keeps the history.
 
 ### Cadence & diagnostics
 
@@ -393,6 +402,10 @@ the operator for the slug, never guess.
   (Steps 6e, 6g); `benchmark` has none (Step 6d).
 - An edited cadence key takes effect once the schedules are reconciled per
   ONBOARDING Step 6.
+- A changed publish key is applied to the pages already published in the same
+  session ([artifact.md](artifact.md) → **Visibility**). Setting one to
+  `public` for a private repository: first say in chat, in plain words, that
+  anyone with the link then reads that page with no sign-in.
 - **Missing `work/CONFIG.md`** = not onboarded, or state lost: apply per-key
   defaults (Slack disabled, skills disabled, shepherd off), log it once, and
   continue with what still works.

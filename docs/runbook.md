@@ -329,7 +329,7 @@ very last action.
   history, logs). It leaves the agent only as the `work_repo` backup or through
   the configured output surfaces — chat UI, target-repo reviews/comments/issues,
   the `benchmark_report` / `audit_trend` / `survey_report` reports, the health
-  dashboard under `health_dashboard: dam` (counts only), Slack when enabled —
+  dashboard under `health_dashboard: public` or `private` (counts only), Slack when enabled —
   each message carrying only what it needs. Nothing from `work/` reaches
   definition commits, PRs, issues (beyond the closed list of
   **Definition-repo issues**), artifacts or any other external surface. A

@@ -41,7 +41,8 @@ earlier period does not stand for the current state.
 
 - **Check:** `curl -s 127.0.0.1:5555/health` answers `{"ok":true,…}`. Its log is the Login item's
   log on the platform.
-- **Roles:** the owner of the published page is an `admin`; Settings → People gives an email the
+- **Roles:** the owner of the published page is an `admin`; the People page (in the menu next
+  to Settings) gives an email the
   role `developer` or `admin` (`work/desk/PEOPLE.md`); anyone else is a `viewer`, who reads and asks
   questions. The server checks the role on every press (403); `jobs.mjs show` checks it again.
 
@@ -63,7 +64,7 @@ session), `E-<n>` an escaped defect, `I-<n>` an incident.
 | Learnings | every rule line of `MEMORY.md`, `memory/<topic>.md` and `LESSONS.md` (`L-<n>`), its tag, and the `memory/archive/` entry its `→ archive/<file>` names |
 | A finding's answers and escapes | the PR-local overrides and learned rules that name its file or PR; the `ESCAPES.jsonl` rows of its PR and file, with the report from `memory/archive/escapes.md` |
 | Overview → next runs | `health/schedules.json` |
-| Settings | the `CONFIG.md` keys of `settings.mjs` |
+| Settings | the `CONFIG.md` keys of `settings.mjs`; `desk/repo.json`, the target repository's visibility, which the review pass of `preflight.sh` writes once a day |
 | Charts | `audit/weeks/*.json`, `ESCAPES.jsonl`, the `tokens` events |
 
 A finding's state: **Open** (the newest round names it, the PR is open), **Fixed** (its last round
@@ -105,7 +106,11 @@ Settings is one page, as Quality Inspector's: what Code Guardian does,
 grouped by when — with each pull request, help to merge, Slack and reminders, each week, its own
 health. A row has its switch and opens in place with its settings; the active hours, the cadences
 and the labels are shown, not changed, because the schedules and GitHub follow them.
-`settings.mjs` holds the keys, their kinds, limits and defaults ([config.md](config.md)).
+`settings.mjs` holds the keys, their kinds, limits and defaults ([config.md](config.md)). A page's
+key shows Public, People (`restricted`), Private and Off with what the chosen value means — under
+People, the page's list: an email to add, × to remove, and **Add everyone on this Desk** (`desk`); with a private or internal
+repository, every public page gets a red warning at its row and in one box at the top
+([artifact.md](artifact.md) → **Visibility**).
 
 The page's owner is the operator: a change of theirs is one `POST /api/settings`, and the server
 writes that `- <key>: <value>` bullet of `work/CONFIG.md` at once and logs `desk_setting`; the next

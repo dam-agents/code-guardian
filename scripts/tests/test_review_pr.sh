@@ -2529,6 +2529,41 @@ assert_jq '.draft == true and .skills["review-guide"].status == "draft" and .ski
 assert_jq '.skills["doc-drift"].status == "run"' 'a draft still runs the review skills'
 run_rp abort 1 "reset"
 
+# review_guide: off — no guide skill, no section; a guide published before goes private
+guide_setup guide_off '- review_guide: off'
+mkdir -p "$WORK/reviews"; printf '# PR #1: alpha PR\n<!-- artifact-guide: art_5 aaaaaaa https://dam.example.test/s/old -->\n\n## PR-local overrides\n\n' > "$WORK/reviews/pr-1.md"
+run_rp prepare 1
+assert_jq '.skills["review-guide"].status == "off" and .skills["review-guide"].brief == null' 'review_guide: off skips the guide skill'
+mkdir -p "$(PR_DIR).out"; printf -- '- 🟢 **Suggestion:** x (`src/alpha.ts:6`)\n' > "$(PR_DIR).out/doc-drift.txt"
+run_rp collect 1
+run_rp compose-brief 1
+assert_out_absent '### Human Review Guide' 'no guide section under off'
+assert_out_contains 'set_artifact_sharing {id: "art_5", visibility: "private"}' 'the guide published before goes private'
+run_rp guide 1 --id art_5 --url private
+assert_jq '.outcome == "recorded" and .url == "private"' 'the private guide is recorded'
+grep -q '^<!-- artifact-guide: art_5 [0-9a-f]* private -->$' "$WORK/reviews/pr-1.md" \
+  && printf 'ok   %s: the marker says private\n' "$CASE" || { printf 'FAIL %s: marker: %s\n' "$CASE" "$(sed -n 2p "$WORK/reviews/pr-1.md")"; FAILED=1; }
+cat "$WORK"/logs/events-*.jsonl | jq -e 'select(.event=="guide") | .msg | test("guide made private → DAM art_5")' >/dev/null \
+  && printf 'ok   %s: the change is logged\n' "$CASE" || { printf 'FAIL %s: no made-private event\n' "$CASE"; FAILED=1; }
+run_rp compose-brief 1
+assert_out_absent 'set_artifact_sharing' 'a guide already private is left alone'
+run_rp abort 1 "reset"
+
+# review_guide: restricted — created private, then shared with the named people
+guide_setup guide_restricted '- review_guide: restricted' '- review_guide_viewers: Ann@x.com, desk'
+mkdir -p "$WORK/desk"; printf '| email | role | changed_utc |\n| --- | --- | --- |\n| bob@x.com | developer | - |\n' > "$WORK/desk/PEOPLE.md"
+run_rp prepare 1
+mkdir -p "$(PR_DIR).out"
+printf '📊 Guide — the new query() contract (about 5 min)\n' > "$(PR_DIR).out/review-guide.txt"
+guide_page
+run_rp collect 1
+run_rp compose-brief 1
+assert_out_contains 'type: "html", visibility: "private"}' 'a restricted guide is created private'
+assert_out_contains 'the viewers are \["ann@x.com","bob@x.com"\]' 'its people: the named one and everyone on the Desk'
+assert_out_contains 'set_artifact_sharing {id, visibility: "restricted", add_viewers:' 'then shared with them'
+assert_out_contains 'with no `shareUrl`: `📊 Visual guide for the human reviewer (private:' 'a page with no link gets the private line'
+run_rp abort 1 "reset"
+
 guide_setup guide_built
 run_rp prepare 1
 mkdir -p "$(PR_DIR).out"

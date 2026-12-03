@@ -63,7 +63,8 @@ hand-rolled line matches exactly:
 - **`review_step` `msg`** — `PR #<n> [<sha-short>] <step>`, the sha optional.
   `{"pr":42,"step":"done"}`, or `type` in place of `event`, parses as nothing.
 - **`guide` `msg`** — `PR #<n>: <skill> published → DAM <id>, <R> redacted`
-  or `PR #<n>: <skill> skipped (<reason>)`, written by `review-pr.sh guide`;
+  or `PR #<n>: <skill> skipped (<reason>)` or `PR #<n>: guide made private → DAM <id>`,
+  written by `review-pr.sh guide`;
   the audit counts it per PR as `stats.guides`
   ([artifact.md](artifact.md) → **Review guide**).
 
