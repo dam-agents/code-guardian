@@ -104,9 +104,13 @@ The pi adapter runs the hook scripts below from pi events
   It installs `agents/review-skill.md` as `~/.claude/agents/review-skill.md`,
   the skill fan-out's subagent type ([skills.md](skills.md) → **Invocation &
   audit log**), limited to the tools a skill run needs. `--check` prints the
-  parts not current: `hooks`, `automode-rules` (the `[code-guardian]` rules
-  differ from this definition's), `tool-deny`, `skill-agent`; on another
-  harness it prints a notice and exits 0. As the platform writes
+  parts not current and exits 1: `hooks`, `automode-rules` (the
+  `[code-guardian]` rules differ from this definition's), `tool-deny`,
+  `skill-agent`, `deny-list-unreadable` (`denied-tools.txt` is missing,
+  unreadable or names no tool), `jq-missing`; it prints nothing and exits 0
+  only when every part is current. On another harness it prints a notice and
+  exits 0. Without jq, or with a `denied-tools.txt` that names no tool, the
+  install writes nothing and exits 1. As the platform writes
   `settings.json` too, the install holds `settings.json.lock`
   (`<pid>:code-guardian`, an exclusive create) for its whole
   read-modify-write, reads the file only once it holds it, and renames a copy

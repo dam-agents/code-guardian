@@ -60,8 +60,11 @@ render() { # <alerts.json>
                  elif . == "rate_limit" then "the GitHub API rate limit"
                  else "GitHub or the network" end;
     def parts: if type == "array" and length > 0
-                 and all(.[]; IN("hooks", "automode-rules", "tool-deny", "skill-agent"))
+                 and all(.[]; IN("hooks", "automode-rules", "tool-deny", "skill-agent", "deny-list-unreadable", "jq-missing"))
                then join(", ") else error("parts") end;
+    def drift_fix: (if index(["jq-missing"]) then "install jq on the host, then "
+                    elif index(["deny-list-unreadable"]) then "restore scripts/harness/claude-code/denied-tools.txt from the definition repository, then "
+                    else "" end) + "run `bash \"$HOME/scripts/harness/claude-code/install.sh\"`";
     def line:
       if .kind == "model_unavailable" then
         if .open then "**Model API unavailable** since \(.first | ts): \(.count | int) failures in \(.runs | int) runs (\(.errors | counts(word))). The last failure was at \(.last | ts). Cause: \(.errors | top | model_hint). The agent does the missed review work after the API recovers."
@@ -76,7 +79,7 @@ render() { # <alerts.json>
       elif .kind == "heartbeat_gap" then
         "**Review gate silent:** no tick since \(.last | ts) (\(.silent_minutes | int) min, limit \(.limit_minutes | int) min). Do this: make sure that the review schedule is enabled and that its gate can start."
       elif .kind == "harness_drift" then
-        "**Harness adapter not current:** \(.parts | parts). Do this: run `bash \"$HOME/scripts/harness/claude-code/install.sh\"`. The change applies from the next session."
+        "**Harness adapter not current:** \(.parts | parts). Do this: \(.parts | drift_fix). The change applies from the next session."
       elif .kind == "backup_failing" then
         "**Work backup failing:** \(.failures | int) failed pushes since \(.first | ts). Do this: examine the access to the work repository."
       elif .kind == "dispatch_refused" then
