@@ -92,6 +92,16 @@ assert_jq '.skipped == ["judge:y"]' 'an unknown cause is skipped'
 assert_out_absent '/opt/bin' 'the free-text reason never reaches the message'
 
 # --- a value outside its type skips the alert, never reaches the text ---------------
+direct_case dir_drift_fix
+alerts <<'EOF'
+[{"id":"harness:deny-list-unreadable","kind":"harness_drift","parts":["deny-list-unreadable"]},
+ {"id":"harness:jq-missing","kind":"harness_drift","parts":["jq-missing"]}]
+EOF
+direct render "$SANDBOX/alerts.json"
+check_eq "$(printf '%s' "$OUT" | jq -r .text)" '**Guardian monitor** — 2 alerts
+• **Harness adapter not current:** deny-list-unreadable. Do this: restore scripts/harness/claude-code/denied-tools.txt from the definition repository, then run `bash "$HOME/scripts/harness/claude-code/install.sh"`. The change applies from the next session.
+• **Harness adapter not current:** jq-missing. Do this: install a working jq on the host, then run `bash "$HOME/scripts/harness/claude-code/install.sh"`. The change applies from the next session.' 'a broken deny list or a missing jq names its own fix first'
+
 direct_case dir_injection
 alerts <<'EOF'
 [{"id":"a1","kind":"github_unavailable","first":"2026-10-12T08:05:00Z <!channel>","last":"2026-10-12T08:15:00Z","count":2,"errors":{"auth":2},"open":true},

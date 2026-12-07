@@ -33,7 +33,7 @@ classifier refusals ([audit.md](audit.md)).
 | `github_recovered` | that pass came, and the outage's `github_unavailable` went out while it was still open | — (once per outage) |
 | `classifier_spike` | `classifier_alert_threshold` (missing = `20`; `0`/`off` disables both classifier alerts) `classifier_block` events in 24 h | — (once per UTC day) |
 | `review_post_blocked` | the classifier refused a `review-pr.sh post` in the last 24 h, and no later `posted` step of that PR exists | — (once per run and PR) |
-| `harness_drift` | an adapter's `install.sh --check` names a part that is not current (Claude Code: `hooks`, `automode-rules`, `tool-deny`, `skill-agent`; pi: `pi-extension`) | the checks print nothing |
+| `harness_drift` | an adapter's `install.sh --check` names a part that is not current (Claude Code: `hooks`, `automode-rules`, `tool-deny`, `skill-agent`, `deny-list-unreadable`, `jq-missing`; pi: `pi-extension`) | the checks print nothing |
 | `judge_unavailable` | `benchmark: enabled`, `benchmark_judge` not `off`, and `scripts/benchmark-judge.sh resolve` prints a `judge_unavailable` — `cause: no_cli` (no claude CLI and no `pi` CLI), `not_signed_in` (a signed-out claude CLI and no `pi` CLI) or `not_served` (the host's model list has no model the judge name matches) | the check passes |
 | `heartbeat_gap` | no review-gate `precheck` or `heartbeat` event for 1.5 × `review_interval_quiet` (at least 60 min) | the gate ticks again |
 | `backup_failing` | under a `work_repo`, a `work_backup` error no later push cleared for 6 h | the next push |
@@ -89,7 +89,9 @@ tick still finds its alert, else 14 days after its claim or send.
    - For both, missed review work recovers on the next heartbeat by itself.
    - `harness_drift` — `bash "$HOME/scripts/harness/claude-code/install.sh"`
      (`pi-extension`: `scripts/harness/pi/install.sh`) is the fix; it takes
-     effect from the next session.
+     effect from the next session. `jq-missing`: install a working jq first;
+     `deny-list-unreadable`: restore `denied-tools.txt` from the definition
+     repository first.
    - `judge_unavailable` — the benchmark scores without its judge until the
      operator fixes the host: `claude auth login` once in a shell on the host,
      or `ANTHROPIC_API_KEY` in its environment (`no_cli`: install the CLI),

@@ -145,6 +145,96 @@ OUT="$(HOME="$FAKE_HOME" CLAUDECODE=0 bash "$INSTALL" --check 2>>"$STDERR_LOG")"
 if [ -z "$OUT" ]; then printf 'ok   %s: --check silent on another harness\n' "$CASE"
 else printf 'FAIL %s: --check printed "%s" on another harness\n' "$CASE" "$OUT"; FAILED=1; fi
 
+# --- fail closed: an empty deny list or no jq never passes ---------------------------
+# a copy of scripts/ so the test can break denied-tools.txt
+copy_adapter() {
+  cp -R "$REPO_ROOT/scripts" "$SANDBOX/scripts"
+  CINSTALL="$SANDBOX/scripts/harness/claude-code/install.sh"
+  CDENY="$SANDBOX/scripts/harness/claude-code/denied-tools.txt"
+}
+crun() { RC=0; OUT="$(HOME="$FAKE_HOME" CLAUDECODE=1 bash "$CINSTALL" "$@" 2>>"$STDERR_LOG")" || RC=$?; }
+
+for broken in empty comments-only missing unreadable; do
+  install_case "deny_refused_$broken" '- github_repo: acme/widgets'
+  copy_adapter
+  crun
+  assert_rc 0 'the first install passes'
+  crun --check
+  assert_rc 0 '--check exits 0 when every part is current'
+  check_eq "$OUT" "" '--check prints nothing when every part is current'
+  cp "$FAKE_HOME/.claude/settings.json" "$SANDBOX/settings.before"
+  cp "$FAKE_HOME/.claude/.code-guardian-denied-tools.json" "$SANDBOX/owned.before"
+  case "$broken" in
+    (empty) : > "$CDENY";;
+    (comments-only) printf '# no tools\n\n   \n' > "$CDENY";;
+    (missing) rm -f "$CDENY";;
+    (unreadable) rm -f "$CDENY"; mkdir "$CDENY";;   # a directory: unreadable as a file, as root too
+  esac
+  : > "$STDERR_LOG"
+  crun
+  assert_rc 1 "a $broken denied-tools.txt makes the install exit 1"
+  if cmp -s "$FAKE_HOME/.claude/settings.json" "$SANDBOX/settings.before" \
+     && cmp -s "$FAKE_HOME/.claude/.code-guardian-denied-tools.json" "$SANDBOX/owned.before"; then
+    printf 'ok   %s: settings.json and the deny record stay byte-unchanged\n' "$CASE"
+  else printf 'FAIL %s: the refused install changed settings.json or the deny record\n' "$CASE"; FAILED=1; fi
+  if grep -q 'names no tool' "$STDERR_LOG"; then printf 'ok   %s: the refusal names the deny list on stderr\n' "$CASE"
+  else printf 'FAIL %s: no refusal line on stderr\n' "$CASE"; FAILED=1; fi
+  crun --check
+  assert_rc 1 '--check exits 1 on a broken deny list'
+  check_eq "$OUT" "deny-list-unreadable" '--check names deny-list-unreadable'
+done
+
+# --check exits 1 for every part it names: tool-deny drift
+install_case check_rc_tool_deny '- github_repo: acme/widgets'
+copy_adapter
+crun
+jq '.permissions.deny |= .[1:]' "$FAKE_HOME/.claude/settings.json" > "$SANDBOX/s.json" \
+  && mv "$SANDBOX/s.json" "$FAKE_HOME/.claude/settings.json"
+crun --check
+assert_rc 1 '--check exits 1 on tool-deny drift'
+check_eq "$OUT" "tool-deny" '--check names tool-deny'
+
+# no jq on PATH: --check names jq-missing, the install writes nothing; both exit 1
+install_case no_jq '- github_repo: acme/widgets'
+mkdir -p "$SANDBOX/nojq"
+for t in bash dirname; do ln -s "$(command -v "$t")" "$SANDBOX/nojq/$t"; done
+RC=0; OUT="$(HOME="$FAKE_HOME" CLAUDECODE=1 PATH="$SANDBOX/nojq" "$SANDBOX/nojq/bash" "$INSTALL" --check 2>>"$STDERR_LOG")" || RC=$?
+assert_rc 1 '--check without jq exits 1'
+check_eq "$OUT" "jq-missing" '--check without jq names jq-missing'
+: > "$STDERR_LOG"
+RC=0; OUT="$(HOME="$FAKE_HOME" CLAUDECODE=1 PATH="$SANDBOX/nojq" "$SANDBOX/nojq/bash" "$INSTALL" 2>>"$STDERR_LOG")" || RC=$?
+assert_rc 1 'the install without jq exits 1'
+if [ ! -e "$FAKE_HOME/.claude/settings.json" ] && grep -q 'jq missing' "$STDERR_LOG"; then
+  printf 'ok   %s: nothing written without jq, the cause on stderr\n' "$CASE"
+else printf 'FAIL %s: the install without jq wrote settings or said nothing\n' "$CASE"; FAILED=1; fi
+
+# a jq that is on PATH but fails: never read as a broken deny list
+REAL_JQ="$(command -v jq)"
+for shim in always deny-read; do
+  install_case "jq_fails_$shim" '- github_repo: acme/widgets'
+  copy_adapter
+  crun
+  cp "$FAKE_HOME/.claude/settings.json" "$SANDBOX/settings.before"
+  cp "$FAKE_HOME/.claude/.code-guardian-denied-tools.json" "$SANDBOX/owned.before"
+  mkdir -p "$SANDBOX/shim"
+  if [ "$shim" = always ]; then printf '#!/bin/sh\nexit 3\n' > "$SANDBOX/shim/jq"
+  else printf '#!/bin/sh\ncase " $* " in (*" -Rsc "*) exit 3;; esac\nexec "%s" "$@"\n' "$REAL_JQ" > "$SANDBOX/shim/jq"; fi
+  chmod +x "$SANDBOX/shim/jq"
+  RC=0; OUT="$(HOME="$FAKE_HOME" CLAUDECODE=1 PATH="$SANDBOX/shim:$PATH" bash "$CINSTALL" --check 2>>"$STDERR_LOG")" || RC=$?
+  assert_rc 1 "--check exits 1 when jq fails ($shim)"
+  check_eq "$OUT" "jq-missing" "--check names jq-missing, not the deny list ($shim)"
+  : > "$STDERR_LOG"
+  RC=0; OUT="$(HOME="$FAKE_HOME" CLAUDECODE=1 PATH="$SANDBOX/shim:$PATH" bash "$CINSTALL" 2>>"$STDERR_LOG")" || RC=$?
+  assert_rc 1 "the install exits 1 when jq fails ($shim)"
+  if cmp -s "$FAKE_HOME/.claude/settings.json" "$SANDBOX/settings.before" \
+     && cmp -s "$FAKE_HOME/.claude/.code-guardian-denied-tools.json" "$SANDBOX/owned.before"; then
+    printf 'ok   %s: settings.json and the deny record stay byte-unchanged\n' "$CASE"
+  else printf 'FAIL %s: the install with a failing jq changed settings.json or the deny record\n' "$CASE"; FAILED=1; fi
+  if grep -q 'jq' "$STDERR_LOG" && ! grep -q 'names no tool' "$STDERR_LOG"; then
+    printf 'ok   %s: stderr names jq, not the deny list\n' "$CASE"
+  else printf 'FAIL %s: stderr does not name the jq fault: %s\n' "$CASE" "$(cat "$STDERR_LOG")"; FAILED=1; fi
+done
+
 # --- the settings lock (DAM runtime-delivery.md → Writing a file) ------------------
 # another writer holds $SETTINGS.lock: the install waits for it, reads the file
 # only then, and keeps the key that writer landed inside its section

@@ -7,9 +7,11 @@
 # (agents/review-skill.md). On any other harness it prints a notice and exits
 # 0. Changes take effect from the next session.
 #
-#   install.sh           # install or refresh
+#   install.sh           # install or refresh; exit 1 without jq or without a
+#                        # deny list, nothing written
 #   install.sh --check   # print the parts not current (hooks, automode-rules,
-#                        # tool-deny, skill-agent), or nothing
+#                        # tool-deny, skill-agent, deny-list-unreadable,
+#                        # jq-missing) and exit 1, or nothing and exit 0
 set -u
 
 CHECK=0; [ "${1:-}" = "--check" ] && CHECK=1
@@ -18,7 +20,11 @@ if [ "${CLAUDECODE:-}" != "1" ]; then
   echo "not the Claude Code harness (CLAUDECODE != 1) — no Claude Code hooks installed; the adapter of this harness applies (docs/logging.md → Harness adapters)"
   exit 0
 fi
-command -v jq >/dev/null 2>&1 || { [ "$CHECK" = 1 ] || echo "jq missing — cannot install hooks"; exit 0; }
+# a jq that is on PATH but fails (a broken shim or install) counts as missing
+if ! command -v jq >/dev/null 2>&1 || ! jq -n true >/dev/null 2>&1; then
+  if [ "$CHECK" = 1 ]; then echo "jq-missing"; else echo "jq missing or not working — nothing installed; install a working jq, then re-run install.sh" >&2; fi
+  exit 1
+fi
 
 SETTINGS="${HOME:-/home/agent}/.claude/settings.json"
 ADAPTER_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -35,10 +41,18 @@ AGENT_DST="$(dirname "$SETTINGS")/agents/review-skill.md"
 # denied-tools.txt leaves settings.json too (the operator's entries stay)
 OWNED="$(dirname "$SETTINGS")/.code-guardian-denied-tools.json"
 
-# denied-tools.txt: one tool name per line, `#` comments
-DENY="$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e 's/^[[:space:]]*//' "$ADAPTER_DIR/denied-tools.txt" 2>/dev/null \
-  | jq -Rsc 'split("\n") | map(select(length > 0))' 2>/dev/null)"
-[ -n "$DENY" ] || DENY='[]'
+# denied-tools.txt: one tool name per line, `#` comments. A file that is
+# missing, unreadable or names no tool leaves DENY empty: the install refuses
+# and --check names deny-list-unreadable. A jq that fails on the file sets
+# DENY_JQ_RC instead: the install names jq, --check names jq-missing
+DENY_FILE="$ADAPTER_DIR/denied-tools.txt"
+DENY=""; DENY_JQ_RC=""
+if [ -f "$DENY_FILE" ] && [ -r "$DENY_FILE" ] \
+   && DENY_TEXT="$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e 's/^[[:space:]]*//' "$DENY_FILE" 2>/dev/null)"; then
+  DENY="$(printf '%s\n' "$DENY_TEXT" | jq -Rsc 'split("\n") | map(select(length > 0))' 2>/dev/null)" \
+    || { DENY_JQ_RC=$?; DENY=""; }
+fi
+case "$DENY" in ('['?*']') ;; (*) DENY="";; esac
 PREV="$(jq -c 'if type == "array" then map(strings) else [] end' "$OWNED" 2>/dev/null)"
 [ -n "$PREV" ] || PREV='[]'
 
@@ -81,11 +95,27 @@ if [ "$CHECK" = 1 ]; then
       def own($k): [.autoMode[$k][]? | strings | select(startswith("[code-guardian]"))];
       own("environment") == $e and own("allow") == $a' "$SETTINGS" >/dev/null 2>&1 \
     || missing="$missing automode-rules"
-  jq -e --argjson d "$DENY" '($d - (.permissions.deny // [])) == []' "$SETTINGS" >/dev/null 2>&1 \
-    || missing="$missing tool-deny"
+  if [ -n "$DENY_JQ_RC" ]; then
+    missing="$missing jq-missing"
+  elif [ -z "$DENY" ]; then
+    missing="$missing deny-list-unreadable"
+  else
+    jq -e --argjson d "$DENY" '($d - (.permissions.deny // [])) == []' "$SETTINGS" >/dev/null 2>&1 \
+      || missing="$missing tool-deny"
+  fi
   cmp -s "$AGENT_SRC" "$AGENT_DST" || missing="$missing skill-agent"
+  [ -z "$missing" ] && exit 0
   printf '%s\n' "${missing# }"
-  exit 0
+  exit 1
+fi
+
+if [ -n "$DENY_JQ_RC" ]; then
+  echo "jq failed (exit $DENY_JQ_RC) while it read $DENY_FILE — settings.json and the deny record left unchanged; repair jq, then re-run install.sh" >&2
+  exit 1
+fi
+if [ -z "$DENY" ]; then
+  echo "$DENY_FILE is missing, unreadable or names no tool — settings.json and the deny record left unchanged; restore the file, then re-run install.sh" >&2
+  exit 1
 fi
 
 [ -n "$DEF" ] || echo "definition repo unresolved — tracking-issue rule left out; re-run once work/CONFIG.md has definition_repo"
@@ -172,9 +202,7 @@ if ! { if [ -s "$SETTINGS" ]; then cat "$SETTINGS"; else printf '{}'; fi; } | jq
       + [{hooks:[{type:"command", command:$af, timeout:10}]}]) |
     # tool deny list: own entries (this and the previous install) are replaced
     # in place of their old position at the end, the operator'"'"'s kept in order
-    if ($deny | length) > 0 or ((.permissions.deny // []) | any(. as $x | $prev | index([$x])))
-    then .permissions.deny = ([(.permissions.deny // [])[] | select(. as $x | ($prev + $deny) | index([$x]) | not)] + $deny)
-    else . end
+    .permissions.deny = ([(.permissions.deny // [])[] | select(. as $x | ($prev + $deny) | index([$x]) | not)] + $deny)
   ' > "$tmp"; then
   echo "hook install did not complete — settings.json left unchanged"
   exit 0

@@ -3080,7 +3080,8 @@ if [ "$MODE" = "audit" ]; then
   if [ "${CLAUDECODE:-}" = "1" ]; then
     hooks_missing=""
     # each missing hook by name; install.sh --check owns the other parts
-    # (automode-rules, tool-deny, skill-agent), its bare `hooks` is named here
+    # (automode-rules, tool-deny, skill-agent, deny-list-unreadable,
+    # jq-missing), its bare `hooks` is named here
     for h in log-tool-event.sh log-review-step.sh log-session-tokens.sh enforce-review-completion.sh \
              guard-definition-issue.sh log-permission-denied.sh log-api-failure.sh; do
       grep -q "harness/claude-code/$h" "$HOME_DIR/.claude/settings.json" 2>/dev/null \
