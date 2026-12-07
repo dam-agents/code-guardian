@@ -100,7 +100,7 @@ EOF
 direct render "$SANDBOX/alerts.json"
 check_eq "$(printf '%s' "$OUT" | jq -r .text)" '**Guardian monitor** — 2 alerts
 • **Harness adapter not current:** deny-list-unreadable. Do this: restore scripts/harness/claude-code/denied-tools.txt from the definition repository, then run `bash "$HOME/scripts/harness/claude-code/install.sh"`. The change applies from the next session.
-• **Harness adapter not current:** jq-missing. Do this: install jq on the host, then run `bash "$HOME/scripts/harness/claude-code/install.sh"`. The change applies from the next session.' 'a broken deny list or a missing jq names its own fix first'
+• **Harness adapter not current:** jq-missing. Do this: install a working jq on the host, then run `bash "$HOME/scripts/harness/claude-code/install.sh"`. The change applies from the next session.' 'a broken deny list or a missing jq names its own fix first'
 
 direct_case dir_injection
 alerts <<'EOF'

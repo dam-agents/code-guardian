@@ -62,7 +62,7 @@ render() { # <alerts.json>
     def parts: if type == "array" and length > 0
                  and all(.[]; IN("hooks", "automode-rules", "tool-deny", "skill-agent", "deny-list-unreadable", "jq-missing"))
                then join(", ") else error("parts") end;
-    def drift_fix: (if index(["jq-missing"]) then "install jq on the host, then "
+    def drift_fix: (if index(["jq-missing"]) then "install a working jq on the host, then "
                     elif index(["deny-list-unreadable"]) then "restore scripts/harness/claude-code/denied-tools.txt from the definition repository, then "
                     else "" end) + "run `bash \"$HOME/scripts/harness/claude-code/install.sh\"`";
     def line:

@@ -89,7 +89,7 @@ tick still finds its alert, else 14 days after its claim or send.
    - For both, missed review work recovers on the next heartbeat by itself.
    - `harness_drift` — `bash "$HOME/scripts/harness/claude-code/install.sh"`
      (`pi-extension`: `scripts/harness/pi/install.sh`) is the fix; it takes
-     effect from the next session. `jq-missing`: install jq first;
+     effect from the next session. `jq-missing`: install a working jq first;
      `deny-list-unreadable`: restore `denied-tools.txt` from the definition
      repository first.
    - `judge_unavailable` — the benchmark scores without its judge until the

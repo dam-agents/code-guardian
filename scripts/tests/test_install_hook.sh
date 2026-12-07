@@ -208,6 +208,33 @@ if [ ! -e "$FAKE_HOME/.claude/settings.json" ] && grep -q 'jq missing' "$STDERR_
   printf 'ok   %s: nothing written without jq, the cause on stderr\n' "$CASE"
 else printf 'FAIL %s: the install without jq wrote settings or said nothing\n' "$CASE"; FAILED=1; fi
 
+# a jq that is on PATH but fails: never read as a broken deny list
+REAL_JQ="$(command -v jq)"
+for shim in always deny-read; do
+  install_case "jq_fails_$shim" '- github_repo: acme/widgets'
+  copy_adapter
+  crun
+  cp "$FAKE_HOME/.claude/settings.json" "$SANDBOX/settings.before"
+  cp "$FAKE_HOME/.claude/.code-guardian-denied-tools.json" "$SANDBOX/owned.before"
+  mkdir -p "$SANDBOX/shim"
+  if [ "$shim" = always ]; then printf '#!/bin/sh\nexit 3\n' > "$SANDBOX/shim/jq"
+  else printf '#!/bin/sh\ncase " $* " in (*" -Rsc "*) exit 3;; esac\nexec "%s" "$@"\n' "$REAL_JQ" > "$SANDBOX/shim/jq"; fi
+  chmod +x "$SANDBOX/shim/jq"
+  RC=0; OUT="$(HOME="$FAKE_HOME" CLAUDECODE=1 PATH="$SANDBOX/shim:$PATH" bash "$CINSTALL" --check 2>>"$STDERR_LOG")" || RC=$?
+  assert_rc 1 "--check exits 1 when jq fails ($shim)"
+  check_eq "$OUT" "jq-missing" "--check names jq-missing, not the deny list ($shim)"
+  : > "$STDERR_LOG"
+  RC=0; OUT="$(HOME="$FAKE_HOME" CLAUDECODE=1 PATH="$SANDBOX/shim:$PATH" bash "$CINSTALL" 2>>"$STDERR_LOG")" || RC=$?
+  assert_rc 1 "the install exits 1 when jq fails ($shim)"
+  if cmp -s "$FAKE_HOME/.claude/settings.json" "$SANDBOX/settings.before" \
+     && cmp -s "$FAKE_HOME/.claude/.code-guardian-denied-tools.json" "$SANDBOX/owned.before"; then
+    printf 'ok   %s: settings.json and the deny record stay byte-unchanged\n' "$CASE"
+  else printf 'FAIL %s: the install with a failing jq changed settings.json or the deny record\n' "$CASE"; FAILED=1; fi
+  if grep -q 'jq' "$STDERR_LOG" && ! grep -q 'names no tool' "$STDERR_LOG"; then
+    printf 'ok   %s: stderr names jq, not the deny list\n' "$CASE"
+  else printf 'FAIL %s: stderr does not name the jq fault: %s\n' "$CASE" "$(cat "$STDERR_LOG")"; FAILED=1; fi
+done
+
 # --- the settings lock (DAM runtime-delivery.md → Writing a file) ------------------
 # another writer holds $SETTINGS.lock: the install waits for it, reads the file
 # only then, and keeps the key that writer landed inside its section

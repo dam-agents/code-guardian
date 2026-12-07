@@ -107,10 +107,12 @@ The pi adapter runs the hook scripts below from pi events
   parts not current and exits 1: `hooks`, `automode-rules` (the
   `[code-guardian]` rules differ from this definition's), `tool-deny`,
   `skill-agent`, `deny-list-unreadable` (`denied-tools.txt` is missing,
-  unreadable or names no tool), `jq-missing`; it prints nothing and exits 0
-  only when every part is current. On another harness it prints a notice and
-  exits 0. Without jq, or with a `denied-tools.txt` that names no tool, the
-  install writes nothing and exits 1. As the platform writes
+  unreadable or names no tool), `jq-missing` (no jq, or a jq that fails); on
+  the Claude Code harness it prints nothing and exits 0 only when every part
+  is current. On another harness `--check` prints nothing and the install
+  prints a notice; both exit 0. Without a working jq, or with a
+  `denied-tools.txt` that names no tool, the install writes nothing and exits
+  1. As the platform writes
   `settings.json` too, the install holds `settings.json.lock`
   (`<pid>:code-guardian`, an exclusive create) for its whole
   read-modify-write, reads the file only once it holds it, and renames a copy

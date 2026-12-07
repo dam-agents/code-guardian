@@ -20,8 +20,9 @@ if [ "${CLAUDECODE:-}" != "1" ]; then
   echo "not the Claude Code harness (CLAUDECODE != 1) — no Claude Code hooks installed; the adapter of this harness applies (docs/logging.md → Harness adapters)"
   exit 0
 fi
-if ! command -v jq >/dev/null 2>&1; then
-  if [ "$CHECK" = 1 ]; then echo "jq-missing"; else echo "jq missing — nothing installed; install jq, then re-run install.sh" >&2; fi
+# a jq that is on PATH but fails (a broken shim or install) counts as missing
+if ! command -v jq >/dev/null 2>&1 || ! jq -n true >/dev/null 2>&1; then
+  if [ "$CHECK" = 1 ]; then echo "jq-missing"; else echo "jq missing or not working — nothing installed; install a working jq, then re-run install.sh" >&2; fi
   exit 1
 fi
 
@@ -42,12 +43,14 @@ OWNED="$(dirname "$SETTINGS")/.code-guardian-denied-tools.json"
 
 # denied-tools.txt: one tool name per line, `#` comments. A file that is
 # missing, unreadable or names no tool leaves DENY empty: the install refuses
-# and --check names deny-list-unreadable
+# and --check names deny-list-unreadable. A jq that fails on the file sets
+# DENY_JQ_RC instead: the install names jq, --check names jq-missing
 DENY_FILE="$ADAPTER_DIR/denied-tools.txt"
-DENY=""
-if [ -f "$DENY_FILE" ] && [ -r "$DENY_FILE" ]; then
-  DENY="$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e 's/^[[:space:]]*//' "$DENY_FILE" \
-    | jq -Rsc 'split("\n") | map(select(length > 0))' 2>/dev/null)"
+DENY=""; DENY_JQ_RC=""
+if [ -f "$DENY_FILE" ] && [ -r "$DENY_FILE" ] \
+   && DENY_TEXT="$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e 's/^[[:space:]]*//' "$DENY_FILE" 2>/dev/null)"; then
+  DENY="$(printf '%s\n' "$DENY_TEXT" | jq -Rsc 'split("\n") | map(select(length > 0))' 2>/dev/null)" \
+    || { DENY_JQ_RC=$?; DENY=""; }
 fi
 case "$DENY" in ('['?*']') ;; (*) DENY="";; esac
 PREV="$(jq -c 'if type == "array" then map(strings) else [] end' "$OWNED" 2>/dev/null)"
@@ -92,7 +95,9 @@ if [ "$CHECK" = 1 ]; then
       def own($k): [.autoMode[$k][]? | strings | select(startswith("[code-guardian]"))];
       own("environment") == $e and own("allow") == $a' "$SETTINGS" >/dev/null 2>&1 \
     || missing="$missing automode-rules"
-  if [ -z "$DENY" ]; then
+  if [ -n "$DENY_JQ_RC" ]; then
+    missing="$missing jq-missing"
+  elif [ -z "$DENY" ]; then
     missing="$missing deny-list-unreadable"
   else
     jq -e --argjson d "$DENY" '($d - (.permissions.deny // [])) == []' "$SETTINGS" >/dev/null 2>&1 \
@@ -104,6 +109,10 @@ if [ "$CHECK" = 1 ]; then
   exit 1
 fi
 
+if [ -n "$DENY_JQ_RC" ]; then
+  echo "jq failed (exit $DENY_JQ_RC) while it read $DENY_FILE — settings.json and the deny record left unchanged; repair jq, then re-run install.sh" >&2
+  exit 1
+fi
 if [ -z "$DENY" ]; then
   echo "$DENY_FILE is missing, unreadable or names no tool — settings.json and the deny record left unchanged; restore the file, then re-run install.sh" >&2
   exit 1
