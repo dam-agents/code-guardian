@@ -88,4 +88,7 @@ _<topic>_
   refactors, backports, colors, icons, wording, formatting, test-only,
   docs-only and version-only PRs. A PR with nothing for either part is not
   mentioned. A part with nothing is left out.
+- **Links**: every PR or issue number, in the message and in its thread, is a
+  Slack link `<url|#123>` — `prs[].url` for a PR of the window,
+  `https://github.com/$REPO/issues/<n>` for any other issue or PR.
 - No log, secret, token or id in the text. Keep it readable in one minute.
