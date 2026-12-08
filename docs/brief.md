@@ -48,8 +48,8 @@ brief.
 2. Post each file with `mcp__platform-outbound__reply`: `chatId` and
    `threadTs` from the brief's post result (`Message sent to chatId <id> as
    ts <ts>`), `attachment.path` = `path`, `text` =
-   `#<n> <topic>: <what it shows>` in `language`. Leave out a file that shows
-   nothing of the change (a logo, a diagram of code).
+   `<url|#123> <topic>: <what it shows>` in `language`. Leave out a file that
+   shows nothing of the change (a logo, a diagram of code).
 3. Run `bash "$HOME/scripts/brief-media.sh" clean`.
 
 The post result has no `ts`, `media` is empty, or the script fails → no
@@ -62,11 +62,11 @@ thread. A failed reply → log it and continue. Neither blocks step 6.
 
 *What's new* (for the whole team)
 _<topic>_
-• <what changed for a user, and how to use it when it is new> (<author>, #<n>)
+• *<short title>:* <what changed for a user, and how to use it when it is new> (<author>, <url|#123>)
 
 *Under the hood* (for developers)
-• ⚠️ <risky change: what it is, who it affects, what to do> (#<n>)
-• <architecture, component, dependency, working-method or security change> (#<n>)
+• ⚠️ *<short title>:* <risky change: what it is, who it affects, what to do> (<url|#123>)
+• *<short title>:* <architecture, component, dependency, working-method or security change> (<url|#123>)
 ```
 
 - **Title**: `<window>` is the post date when `since` is on the post day;
@@ -74,14 +74,22 @@ _<topic>_
   is the range from the `since` date to the post date, e.g. `Fri 31 Oct – Mon
   3 Nov`, so the reader sees that the list covers several days.
 - **What's new**: only changes a user sees, grouped by topic (a product area,
-  e.g. Plans, Profiles, CLI), each bullet ending with the PR author's GitHub
-  login. Release notes, not a title list: what it is for and, for a new
-  feature, how to use or control it. Several PRs on one feature are one bullet.
-- **Under the hood**: only changes with impact — architecture, building
-  blocks, components, dependencies, how the system works, security. Risky
-  changes come first, marked ⚠️: migrations, incompatibilities, new config
-  keys or schedules, new permissions, anything the operator must act on.
-- **Leave out** what changes no behavior: refactors, colors, icons, wording,
-  formatting, test-only, docs-only and version-only PRs. A PR with nothing for
-  either part is not mentioned. A part with nothing is left out.
-- No log, secret, token or id in the text. Keep it readable in two minutes.
+  e.g. Plans, Profiles, CLI), each bullet starting with `*<short title>:*` so
+  a reader can skip it at a glance and ending with the PR author's GitHub
+  login. Release notes, not a list of PR titles: the short title names the
+  change, the text says what it is for and, for a new feature, how to use or
+  control it. Several PRs on one feature are one bullet.
+- **Under the hood**: kept short — risky changes first, marked ⚠️ (migrations,
+  incompatibilities, new config keys or schedules, new permissions, anything
+  the operator must act on), then only major architecture, component,
+  dependency, working-method or security shifts. Each bullet starts with
+  `*<short title>:*` and states one shift in one short sentence, without
+  semicolon chains of unrelated PRs or low-level internals.
+- **Leave out** what changes no behavior or only fixes an internal bug:
+  refactors, backports, colors, icons, wording, formatting, test-only,
+  docs-only and version-only PRs. A PR with nothing for either part is not
+  mentioned. A part with nothing is left out.
+- **Links**: every PR or issue number, in the message and in its thread, is a
+  Slack link `<url|#123>` — `prs[].url` for a PR of the window,
+  `https://$REPO_HOST/$REPO/issues/<n>` for any other issue or PR.
+- No log, secret, token or id in the text. Keep it readable in one minute.
