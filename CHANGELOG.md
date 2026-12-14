@@ -11,9 +11,13 @@ Consumed by the version check ([docs/persistence.md](docs/persistence.md) →
 Entries below 2.4.2 predate this format and also carry a **Changed** block;
 they are released history and stay as written.
 
-## 15.6.5 — 2026-12-14
+## 15.6.6 — 2026-12-14
 
 **Upgrade:** Nothing — scripts are re-read per run.
+
+## 15.6.5 — 2026-12-14
+
+**Upgrade:** Nothing — docs are re-read per run.
 
 ## 15.6.4 — 2026-12-11
 

@@ -432,11 +432,11 @@ ASD-STE100 ([review.md](review.md) → **Criteria & review style**):
 post tool takes an attachment under `$HOME` only), write the report to
 `$d/report.txt`, and run `bash "$HOME/scripts/audit-infographic.sh" render
 "$d/report.txt" "$d/audit.png"`. On `ok`, post the Slack report as **one**
-top-level message (`attachment.path` = its `path`, no thread reply) with the
-`*Week in numbers*` bullets replaced by its `rest`, verbatim, so nothing in the
-picture repeats as text (omit `*Week in numbers*` when `rest` is empty). On
-`no_renderer` or `error`, log it and post the full text without an attachment;
-the `audit_infographic` check names a missing renderer. Always `rm -rf "$d"`.
+top-level message (`attachment.path` = its `path`, no thread reply, `text` ≤
+2800 chars so Slack shares the file in-channel) with `*Week in numbers*`
+replaced by its `rest`, verbatim (omit `*Week in numbers*` when `rest` is
+empty). On `no_renderer` or `error`, log it and post the full text without an
+attachment; `audit_infographic` names a missing renderer. Always `rm -rf "$d"`.
 
 - Append one line to `work/AUDIT.log`
   (`<ISO> ok=<n> warn=<n> red=<n> sent=<slack|chat>`), then back up `work/`
