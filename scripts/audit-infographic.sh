@@ -17,7 +17,8 @@
 # renderer, path?, rest?} | {outcome:"no_renderer", rest?} | {outcome:"error",
 # error}. The renderer is the first of chromium, chromium-browser,
 # google-chrome, google-chrome-stable, chrome-headless-shell and chrome on
-# PATH, then the macOS Chrome app; CG_INFOGRAPHIC_RENDERERS replaces that
+# PATH, then /opt/ms-playwright/headless-shell, /opt/ms-playwright/chromium
+# and the macOS Chrome app; CG_INFOGRAPHIC_RENDERERS replaces that
 # list (tests). Requires bash, sed, grep, od, jq — awk-free.
 
 set -u
@@ -34,7 +35,11 @@ find_renderer() {
   for c in ${CG_INFOGRAPHIC_RENDERERS:-chromium chromium-browser google-chrome google-chrome-stable chrome-headless-shell chrome}; do
     command -v "$c" 2>/dev/null && return 0
   done
-  [ -z "${CG_INFOGRAPHIC_RENDERERS:-}" ] && [ -x "$MAC_CHROME" ] && { printf '%s\n' "$MAC_CHROME"; return 0; }
+  if [ -z "${CG_INFOGRAPHIC_RENDERERS:-}" ]; then
+    for c in /opt/ms-playwright/headless-shell /opt/ms-playwright/chromium "$MAC_CHROME"; do
+      [ -x "$c" ] && { printf '%s\n' "$c"; return 0; }
+    done
+  fi
   return 1
 }
 
