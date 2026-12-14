@@ -238,6 +238,9 @@ assert_out_contains 'private config keys or their values appear: benchmark_judge
 jq '.runtime.harness = "benchmark_judge"' "$SANDBOX/cat.json" > "$SANDBOX/key.json"
 run_check check "$SANDBOX/key.json"
 assert_out_contains 'private config keys or their values appear: benchmark_judge' 'a private key name in runtime still fails'
+OUT="$(TMPDIR="$SANDBOX/no-such-dir" WORK_DIR="$WORK" MANIFEST_SCHEMA="$SCHEMA" bash "$CHECK" check "$SANDBOX/cat.json" 2>>"$STDERR_LOG")"
+assert_out_contains 'warn privacy-config — the card copy without runtime.providers could not be written' 'a failed card copy is named'
+assert_out_contains 'FAIL privacy-config' 'a failed card copy scans the whole card'
 write_config
 
 new_case manifest_privacy_shapes

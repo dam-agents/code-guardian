@@ -170,6 +170,7 @@ elif [ -r "$CONFIG" ]; then
   # cannot be written, the values are scanned in the whole card.
   val_card="$card"
   val_tmp="$(mktemp 2>/dev/null)" && jq 'del(.runtime.providers)' "$card" > "$val_tmp" 2>/dev/null && val_card="$val_tmp"
+  [ "$val_card" = "$card" ] && warn privacy-config "the card copy without runtime.providers could not be written; values scanned in the whole card, a model id in the catalog can show as a leak"
   while IFS= read -r line; do
     key="${line%%:*}"; key="${key#- }"; val="${line#*: }"; val="${val%%  #*}"; val="${val//\`/}"
     case " $PUBLIC_KEYS " in (*" $key "*) continue;; esac
