@@ -166,9 +166,10 @@ elif [ -r "$CONFIG" ]; then
   # Values are scanned in the card without runtime.providers: that list is the
   # Model Router's catalog (docs/manifest.md → Sources), so a config value equal
   # to a model id or a provider alias there (benchmark_judge) is no leak. Key
-  # names and every other field are scanned in the whole card.
-  val_card="$(mktemp)"
-  jq 'del(.runtime.providers)' "$card" > "$val_card" 2>/dev/null || cp "$card" "$val_card"
+  # names and every other field are scanned in the whole card. When the copy
+  # cannot be written, the values are scanned in the whole card.
+  val_card="$card"
+  val_tmp="$(mktemp 2>/dev/null)" && jq 'del(.runtime.providers)' "$card" > "$val_tmp" 2>/dev/null && val_card="$val_tmp"
   while IFS= read -r line; do
     key="${line%%:*}"; key="${key#- }"; val="${line#*: }"; val="${val%%  #*}"; val="${val//\`/}"
     case " $PUBLIC_KEYS " in (*" $key "*) continue;; esac
@@ -180,7 +181,7 @@ elif [ -r "$CONFIG" ]; then
       grep -qwF -- "$part" "$val_card" && leaks="$leaks $key"
     done
   done < <(grep -E '^- [a-z_]+:' "$CONFIG")
-  rm -f "$val_card"
+  [ -n "$val_tmp" ] && rm -f "$val_tmp"
   leaks="$(echo $leaks | tr ' ' '\n' | sort -u | tr '\n' ' ')"
   [ -z "${leaks// /}" ] && ok privacy-config "no private CONFIG.md key or value in the card" \
     || fail privacy-config "private config keys or their values appear: $leaks" "remove them, or add the key to PUBLIC_KEYS only when the design marks it public"
