@@ -163,6 +163,14 @@ if [ ! -r "$CONFIG" ] && [ "$mode" = publish ]; then
   fail privacy-config "$CONFIG not readable; the card cannot be published unscanned" "run from the agent's home, or set WORK_DIR to the directory that holds CONFIG.md"
 elif [ -r "$CONFIG" ]; then
   leaks=""
+  # Values are scanned in the card without runtime.providers: that list is the
+  # Model Router's catalog (docs/manifest.md → Sources), so a config value equal
+  # to a model id or a provider alias there (benchmark_judge) is no leak. Key
+  # names and every other field are scanned in the whole card. When the copy
+  # cannot be written, the values are scanned in the whole card.
+  val_card="$card"
+  val_tmp="$(mktemp 2>/dev/null)" && jq 'del(.runtime.providers)' "$card" > "$val_tmp" 2>/dev/null && val_card="$val_tmp"
+  [ "$val_card" = "$card" ] && warn privacy-config "the card copy without runtime.providers could not be written; values scanned in the whole card, a model id in the catalog can show as a leak"
   while IFS= read -r line; do
     key="${line%%:*}"; key="${key#- }"; val="${line#*: }"; val="${val%%  #*}"; val="${val//\`/}"
     case " $PUBLIC_KEYS " in (*" $key "*) continue;; esac
@@ -171,9 +179,10 @@ elif [ -r "$CONFIG" ]; then
       [ "${#part}" -ge 4 ] || continue
       # documented mode keywords (docs/config.md) are no private value
       case "$part" in (enabled|disabled|true|false|none|off|on|dam|public|restricted|private|desk|both|label|chat|auto|anyone|collaborators|needs_human|all|review-request|squash|merge|rebase|info|debug|cheapest_not_worse|best_quality|Mon-Fri|Mon-Sun) continue;; esac
-      grep -qwF -- "$part" "$card" && leaks="$leaks $key"
+      grep -qwF -- "$part" "$val_card" && leaks="$leaks $key"
     done
   done < <(grep -E '^- [a-z_]+:' "$CONFIG")
+  [ -n "$val_tmp" ] && rm -f "$val_tmp"
   leaks="$(echo $leaks | tr ' ' '\n' | sort -u | tr '\n' ' ')"
   [ -z "${leaks// /}" ] && ok privacy-config "no private CONFIG.md key or value in the card" \
     || fail privacy-config "private config keys or their values appear: $leaks" "remove them, or add the key to PUBLIC_KEYS only when the design marks it public"

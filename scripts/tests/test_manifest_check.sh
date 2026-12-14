@@ -227,6 +227,20 @@ write_config '- audit_trend: public' '- review_guide: restricted' '- health_dash
 jq '.trust += ["The trend page is public, the guide restricted and the health page private; the Desk lists the people."]' "$SANDBOX/card.json" > "$SANDBOX/vis.json"
 run_check check "$SANDBOX/vis.json"
 assert_out_contains 'ok   privacy-config' 'a visibility value (public, restricted, private, desk) is no private value'
+write_config '- benchmark_judge: claude-opus-5, gpt-5' '- benchmark_reference_model: gpt-5'
+jq '.runtime = {harness:"claude-code", providers:[{alias:"anthropic", models:["claude-opus-5","claude-haiku-5"]},{alias:"openai", models:["gpt-5"]}]}' "$SANDBOX/card.json" > "$SANDBOX/cat.json"
+run_check check "$SANDBOX/cat.json"
+assert_out_contains 'ok   privacy-config' 'a config model id in the runtime.providers catalog is no leak'
+jq '.trust += ["The benchmark judge is claude-opus-5."]' "$SANDBOX/cat.json" > "$SANDBOX/judge.json"
+run_check check "$SANDBOX/judge.json"
+assert_rc 1 'the same model id outside runtime.providers fails'
+assert_out_contains 'private config keys or their values appear: benchmark_judge' 'the leaked judge key is named'
+jq '.runtime.harness = "benchmark_judge"' "$SANDBOX/cat.json" > "$SANDBOX/key.json"
+run_check check "$SANDBOX/key.json"
+assert_out_contains 'private config keys or their values appear: benchmark_judge' 'a private key name in runtime still fails'
+OUT="$(TMPDIR="$SANDBOX/no-such-dir" WORK_DIR="$WORK" MANIFEST_SCHEMA="$SCHEMA" bash "$CHECK" check "$SANDBOX/cat.json" 2>>"$STDERR_LOG")"
+assert_out_contains 'warn privacy-config — the card copy without runtime.providers could not be written' 'a failed card copy is named'
+assert_out_contains 'FAIL privacy-config' 'a failed card copy scans the whole card'
 write_config
 
 new_case manifest_privacy_shapes

@@ -28,7 +28,7 @@ Yes → it goes in. No → it stays out.
 - Cron expressions and timer internals: a schedule is said in words, and a timer is never a trigger.
 - A provider's display name and whose key it runs on: the card names a provider by its Model Router alias only.
 - A page whose content would fail the test above (security findings, spend, people), whatever its visibility: the card gives every page it lists a wider audience, so such a page stays out of `surfaces.artifact.pages`.
-- Anything a config key marks private. `scripts/manifest-check.sh` scans for these; its `PUBLIC_KEYS` list is the only allowlist.
+- Anything a config key marks private. `scripts/manifest-check.sh` scans for these; its `PUBLIC_KEYS` list is the only allowlist. The value scan skips `runtime.providers`, which holds the Model Router's catalog, so a config value that is also a model id there (`benchmark_judge`) is no hit. The key-name scan and every other check read the whole card.
   The list belongs to the definition: a change to it is a definition change ([self-modification.md](self-modification.md)), never an instance edit.
   The target repository (`github_repo`) is not in the list, because it can be a private repository: the card never names it.
 - Credentials: `scripts/manifest-check.sh` refuses the card when it holds any credential shape that `scripts/lib/redact.sh` masks.
