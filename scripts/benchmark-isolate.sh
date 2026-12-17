@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # benchmark-isolate.sh — run benchmark Phase 1 in isolated platform sub-agents
 # (docs/benchmark.md → Isolation). It executes on the session's command and
-# never judges: it bundles each task's Phase-1 inputs, spawns one sub-agent per
-# fixture and phase through the platform's Driver REST routes (the routes the
-# platform's driver SDK calls: a script spawn, never delivered as a turn),
-# polls them and writes their results where Phase 2 reads them.
+# never judges: it bundles each task's Phase-1 inputs, makes one throwaway
+# sub-agent per fixture and phase with the `dam` CLI, seeds it over the
+# machine link (`ssh sub-<id>`), prompts it headlessly, reads its result back
+# over the link, and deletes it.
 #
 #   benchmark-isolate.sh check [repos | --commit <sha>]
 #   benchmark-isolate.sh bundle <fixture-dir> <first|rereview> <out.tgz>
@@ -13,23 +13,28 @@
 #                              [--only <slug>-<phase>]… <state-dir> <ts> <fixture-root> <slug|adaptive/slug>…
 #   benchmark-isolate.sh wait <state-dir>
 #   benchmark-isolate.sh collect <state-dir> <raw-dir>
+#   benchmark-isolate.sh cleanup <state-dir>… | --stale
 #
 # `check` prints nothing and exits 0 when the run can be isolated, else one line
-# with the reason and exits 1. `repos` checks the repositories alone (preflight's
-# benchmark pass): the work repo — the backup of fixture/ and results/ — is not
-# public, and the definition repo the sub-agent seeds needs no credentials. The
-# full check adds the seeded commit on that remote and the platform's sub-agent
-# route for this harness.
+# with the reason and exits 1. `repos` checks the work repo alone (preflight's
+# benchmark pass): the backup of fixture/ and results/ is not public. The full
+# check adds the seeded commit, the `dam` CLI and ssh, this agent's id, its
+# DAM connection (`dam agent list` answers) and a free sub-agent slot
+# (CG_BENCH_SUBAGENT_LIMIT, the platform's default 10, Apps counted). The
+# owner's "Create and delete sub-agents" switch on the DAM connection cannot be
+# read: `start` relays the platform's refusal, which names it.
 #
 # The seeded commit is the $HOME checkout's HEAD, or --commit: any commit of the
 # definition remote, fetched into the $HOME repository without a checkout, so
 # runs of different branches (trial runs) seed side by side while $HOME stays
-# on the production commit. `start` snapshots work/MEMORY.md, LESSONS.md,
-# CONFIG.md and the repo-sourced skills once per run, under the skills lock
-# that a skill install swaps under (lib/skills.sh → with_skills_lock), bundles
-# every task from that snapshot, and writes the expected provenance of the
-# sub-agents — the seeded commit's definition fields, the snapshot's memory and
-# skills — to <state-dir>/expect.json, with memory_source. When
+# on the production commit. It travels as a git bundle of its history, under a
+# ref that exists in $HOME only while the bundle is written. `start` snapshots
+# work/MEMORY.md, LESSONS.md, CONFIG.md and the repo-sourced skills once per
+# run, under the skills lock that a skill install swaps under
+# (lib/skills.sh → with_skills_lock), bundles every task from that snapshot,
+# and writes the expected provenance of the sub-agents — the seeded commit's
+# definition fields, the snapshot's memory and skills — to
+# <state-dir>/expect.json, with memory_source. When
 # work/benchmark/fixture/CORE.json exists, the snapshot takes MEMORY.md and
 # LESSONS.md from fixture/core-memory/ — from <fixture-root>/core-memory/ when
 # the root holds its own CORE.json, as a retired core version of a bridge run
@@ -41,31 +46,48 @@
 #
 # A slug `adaptive/<slug>` names a fixture under the fixture root's sibling
 # adaptive/; it is bundled at the same path as a core one, and its task id is
-# <slug>-<phase>, so a slug in both parts is refused. `start` spawns at most
-# --max-parallel tasks (CONFIG benchmark_max_parallel, else 8) and queues the
-# rest in <state-dir>; `wait` spawns queued tasks as running ones end.
+# <slug>-<phase>, so a slug in both parts is refused. `start` runs at most
+# --max-parallel tasks (CONFIG benchmark_max_parallel, else 8; never more than
+# the free sub-agent slots) and queues the rest in <state-dir>; `wait` spawns
+# queued tasks as running ones end.
 #
 # `bundle` stages the task's inputs (paths relative to $HOME: the fixture
 # directory without manifest.json, work/MEMORY.md, LESSONS.md, CONFIG.md and
 # every repo-sourced skill with its cache SHA) and refuses a bundle that holds
 # a manifest, a result, or a defect summary of any manifest outside the fixture
 # inputs. `start` also refuses a definition history — every commit of every
-# local ref, since the sub-agent can fetch the public remote — that tracks a
-# benchmark path or holds such a summary. A sub-agent gets no connection: the bundle travels in env chunks
-# that `benchmark-child.sh unpack` joins in its install step.
+# local ref and of the seeded commit — that tracks a benchmark path or holds
+# such a summary.
+#
+# A spawn is: `dam agent create cg-bench-<tag>-<task>-<try> --parent <this
+# agent>` on this harness and model; every connection the sub-agent holds but
+# its model provider revoked (it is made with a copy of the DAM connection);
+# the seed bundle and the task bundle sent over `ssh sub-<id>`, checked out
+# into its home and unpacked by `benchmark-child.sh unpack`; then `dam run
+# --async` with the task's prompt. A spawn that fails after the create deletes
+# that sub-agent and leaves the task queued.
 #
 # `wait` polls for at most CG_BENCH_WAIT_S (480) seconds: rc 0 when every task
 # ended, rc 3 while some still run or wait in the queue, rc 1 when the platform
-# refuses a queued spawn (the task stays queued). `collect` writes each result's raw review
-# and skill archive, prints one JSON object (tasks, model, harness_version,
-# effort, failed[], mismatches[]) and exits 1 on a failed task, a malformed
-# result, a task still queued, provenance that differs from <state-dir>/expect.json, or a model
-# other than the one `start` spawned on (the id after the provider path, equal
-# in any letter case) — then it writes no raw file. With no model recorded in
-# <state-dir> it refuses.
+# refuses a queued spawn (the task stays queued). A task ends when its run is
+# done — its result file is read back over the link — or failed, or past
+# CG_BENCH_TTL_S (10800) since its spawn, which cancels the run; every ended
+# task's sub-agent is deleted. `collect` writes each result's raw review and
+# skill archive, prints one JSON object (tasks, model, harness_version,
+# effort, failed[], mismatches[], undeleted[]) and exits 1 on a failed task, a
+# malformed result, a task still queued, provenance that differs from
+# <state-dir>/expect.json, or a model other than the one `start` spawned on
+# (the id after the provider path, equal in any letter case) — then it writes
+# no raw file. With no model recorded in <state-dir> it refuses. `cleanup`
+# cancels and deletes every sub-agent its state dirs recorded and did not
+# delete; `--stale` deletes this agent's cg-bench-* sub-agents older than
+# CG_BENCH_TTL_S, which `start` runs first.
 #
 # Every spawn names its model: --model, else the session's own
-# (lib/harness.sh → cg_harness_model); with neither, `start` refuses.
+# (lib/harness.sh → cg_harness_model); with neither, `start` refuses. The
+# sub-agent gets the served id `dam agent models` lists for this harness: the
+# model itself, else its id without a leading path segment (Claude Code's
+# `claude/<provider>/<id>` is served as `<provider>/<id>`).
 set -u
 export LC_ALL=C
 
@@ -74,16 +96,18 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 . "$SCRIPT_DIR/lib/common.sh"
 . "$SCRIPT_DIR/lib/skills.sh"
 . "$SCRIPT_DIR/lib/harness.sh"
-. "$SCRIPT_DIR/lib/mcp.sh"
 
 HOME_DIR="${HOME:-/home/agent}"
 WORK="${WORK_DIR:-$HOME_DIR/work}"
 CONFIG="$WORK/CONFIG.md"
-BUNDLE_MAX="${CG_BENCH_BUNDLE_MAX:-524288}"   # base64 bytes; the env of one agent spec
-CHUNK=65536                                     # one env value, under the kernel's per-string cap
-TTL_MS="${CG_BENCH_TTL_MS:-10800000}"           # 3 h, queue time included
+BUNDLE_MAX="${CG_BENCH_BUNDLE_MAX:-67108864}"   # bytes of one task bundle
+TTL_S="${CG_BENCH_TTL_S:-10800}"                # 3 h from a task's spawn
 WAIT_S="${CG_BENCH_WAIT_S:-480}"
 POLL_S="${CG_BENCH_POLL_S:-15}"
+CREATE_S="${CG_BENCH_CREATE_S:-300}"            # dam agent create --wait
+LIMIT="${CG_BENCH_SUBAGENT_LIMIT:-10}"          # sub-agents per parent, Apps counted
+SSH_OPTS="-o BatchMode=yes -o ConnectTimeout=30"
+SELF="${PLATFORM_AGENT_ID:-}"
 PHASES="first rereview"
 CORE="$WORK/benchmark/fixture"                  # CORE.json and core-memory/ live here
 
@@ -91,25 +115,13 @@ die() { printf '%s\n' "$*"; exit 1; }
 
 def_ref() { local r; r="$(cfg definition_repo)"; [ -n "$r" ] || r="$(origin_ref "$HOME_DIR")"; printf '%s' "$r"; }
 
-# The Driver REST root: the platform MCP URL /api/agents/<id>/mcp minus /mcp.
-rest_root() {
-  local u; u="$(mcp_url)" || return 1
-  case "$u" in (*/api/agents/*/mcp) printf '%s' "${u%/mcp}";; (*) return 1;; esac
-}
-
-# rest <METHOD> <path> [body-file] -> body on stdout; rc 0 on 2xx
-rest() {
-  local tmp code
-  tmp="$(mktemp "${TMPDIR:-/tmp}/cg-rest.XXXXXX")" || return 1
-  code="$(curl -sS --connect-timeout 5 --max-time 30 -X "$1" \
-    ${3:+-H 'Content-Type: application/json' --data-binary @"$3"} \
-    -o "$tmp" -w '%{http_code}' "$ROOT$2" 2>/dev/null)"
-  cat "$tmp"; rm -f "$tmp"
-  case "$code" in (2??) return 0;; (*) return 1;; esac
-}
+# dam's error output of the last call (one line), for a refusal to relay
+DAM_ERRF="$(mktemp "${TMPDIR:-/tmp}/cg-dam-err.XXXXXX")" || exit 1
+trap 'rm -f "$DAM_ERRF"' EXIT
+dam_err() { grep -v '^[[:space:]]*$' "$DAM_ERRF" 2>/dev/null | head -1 | cut -c1-400; }
 
 check_repos() {
-  local wr v d
+  local wr v
   wr="$(cfg work_repo)"
   if [ -n "$wr" ]; then
     v="$(repo_visibility "$wr")"
@@ -119,10 +131,6 @@ check_repos() {
       (*) die "work_repo $wr visibility is unreadable — the run cannot show that the backup is private";;
     esac
   fi
-  d="$(def_ref)"
-  [ -n "$d" ] || die "definition repo unresolved — the sub-agents have nothing to seed"
-  v="$(repo_visibility "$d")"
-  [ "$v" = public ] || die "definition repo $d is $v — the sub-agents seed it with no credentials, so it must be public"
   return 0
 }
 
@@ -139,18 +147,41 @@ seed_commit() { # [sha]
   fi
 }
 
-check_full() { # [sha]
-  local d sha h
-  check_repos || return 1
-  d="$(def_ref)"
-  seed_commit "${1:-}"; sha="$SEED_SHA"
-  gh_get --hostname "$(refhost "$d")" "repos/$(refslug "$d")/commits/$sha" >/dev/null \
-    || die "commit ${sha:0:12} is not on $d — push it first; the sub-agents seed that commit"
-  ROOT="$(rest_root)" || die "no platform sub-agent route here (no platform MCP URL of the /api/agents/<id>/mcp shape)"
-  h="$(cg_harness)"
-  rest GET /images | jq -e --arg h "$h" '[.images[]? | .harness] | index($h) != null' >/dev/null 2>&1 \
-    || die "the platform offers no $h sub-agent to this agent (GET /images)"
+# this agent's sub-agents (dam agent list) → CHILDREN, a JSON array
+children() {
+  local all
+  all="$(dam agent list --json 2>"$DAM_ERRF")" || return 1
+  CHILDREN="$(printf '%s' "$all" | jq -c --arg p "$SELF" '[.[]? | select(.parentId == $p)]' 2>/dev/null)" || return 1
+  [ -n "$CHILDREN" ]
+}
+
+check_platform() {
+  local n
+  command -v dam >/dev/null 2>&1 || die "no dam CLI here — the sub-agents are made with it, and the DAM connection brings it"
+  command -v ssh >/dev/null 2>&1 || die "no ssh client here — the sub-agents are seeded over the machine link (ssh sub-<id>)"
+  [ -n "$SELF" ] || die "PLATFORM_AGENT_ID is unset — no agent to make the sub-agents under"
+  children || die "dam agent list failed — this agent needs the DAM connection ($(dam_err))"
+  n="$(printf '%s' "$CHILDREN" | jq 'length')"
+  [ "$n" -lt "$LIMIT" ] || die "no free sub-agent slot: this agent holds $n of $LIMIT — delete one, or wait for a running benchmark"
   return 0
+}
+
+check_full() { # [sha]
+  check_repos || return 1
+  seed_commit "${1:-}"
+  check_platform
+}
+
+# the served id of <model> for <harness>: the model itself, else the model
+# without a leading path segment, as `dam agent models` names it
+served_model() { # <model> <harness>
+  local m="$1" names
+  names="$(dam agent models "$SELF" --harness "$2" --json 2>"$DAM_ERRF" | jq -r '.providers[]?.models[]?.name' 2>/dev/null)" \
+    || return 1
+  while :; do
+    printf '%s\n' "$names" | grep -qxF "$m" && { printf '%s' "$m"; return 0; }
+    case "$m" in (*/*/*) m="${m#*/}";; (*) return 1;; esac
+  done
 }
 
 # the defect summaries of every manifest on disk — core, adaptive, the given
@@ -228,14 +259,14 @@ bundle() { # <fixture-dir> <phase> <out.tgz> [snapshot-dir]
   rm -f "$pats"
   tar -C "$stage" -czf "$out" . || { rm -rf "$stage"; die "$slug: tar failed"; }
   rm -rf "$stage"
-  n="$(base64 < "$out" | tr -d '\n' | wc -c | tr -d ' ')"
-  [ "$n" -le "$BUNDLE_MAX" ] || die "$slug-$ph: bundle is $n base64 bytes, over $BUNDLE_MAX"
+  n="$(wc -c < "$out" | tr -d ' ')"
+  [ "$n" -le "$BUNDLE_MAX" ] || die "$slug-$ph: bundle is $n bytes, over $BUNDLE_MAX"
   return 0
 }
 
 # the seeded repository: no commit of any local ref or of the seeded commit's
-# history — the sub-agent clones history and can fetch more from the public
-# remote — tracks a benchmark path or holds a defect summary
+# history — the sub-agent gets that history, and a public remote holds more —
+# tracks a benchmark path or holds a defect summary
 seed_clean() { # <fixture-root> <sha>
   local pats hits log line
   git -C "$HOME_DIR" log --all "$2" --format= --name-only 2>/dev/null \
@@ -256,10 +287,17 @@ seed_clean() { # <fixture-root> <sha>
 
 sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
 
-RESULT_SCHEMA='{"type":"object","required":["review","measure","suppressed","model","provenance","skills"],
- "properties":{"review":{"type":"string","minLength":1},"measure":{"type":"object"},
-  "suppressed":{"type":"integer"},"model":{"type":"string"},"provenance":{"type":"object"},
-  "skills":{"type":"object"}}}'
+# the seeded commit as a git bundle, once per state dir: a ref of this run
+# names it in $HOME only while the bundle is written
+seed_bundle() { # <state-dir> <sha> <tag>
+  local st="$1" sha="$2" ref="refs/cg-bench/$3" rc
+  [ -s "$st/seed.bundle" ] && [ "$(cat "$st/seed_ref" 2>/dev/null)" = "$ref" ] && return 0
+  git -C "$HOME_DIR" update-ref "$ref" "$sha" || die "the seed ref could not be written"
+  git -C "$HOME_DIR" bundle create -q "$st/seed.bundle.tmp" "$ref" >/dev/null 2>&1; rc=$?
+  git -C "$HOME_DIR" update-ref -d "$ref" 2>/dev/null
+  [ "$rc" -eq 0 ] && mv "$st/seed.bundle.tmp" "$st/seed.bundle" || { rm -f "$st/seed.bundle.tmp"; die "the seed bundle could not be written"; }
+  printf '%s\n' "$ref" > "$st/seed_ref"
+}
 
 # the cap on running sub-agents: a positive integer, else 8
 max_parallel() { # [value]
@@ -267,16 +305,90 @@ max_parallel() { # [value]
   case "$v" in (''|*[!0-9]*|0*) printf '8';; (*) printf '%s' "$v";; esac
 }
 
-# spawn one built task: POST its request once, keep the id; rc 1 on a refusal
-spawn() { # <state-dir> <task>
-  local st="$1" task="$2" ans rc id
-  # one POST per task: a repeated call is a second sub-agent
-  ans="$(rest POST /invocations "$st/$task.req")"; rc=$?
-  id="$(printf '%s' "$ans" | jq -r '.id // empty' 2>/dev/null)"
-  if [ "$rc" -ne 0 ] || [ -z "$id" ]; then
-    printf '%s: spawn refused — %s\n' "$task" "$(printf '%s' "$ans" | jq -r '.error // empty' 2>/dev/null || true)"; return 1
+link() { # <sub-agent id> <remote command> — stdin and stdout pass through
+  # shellcheck disable=SC2086
+  ssh $SSH_OPTS "sub-$1" "$2"
+}
+
+# delete one task's sub-agent, once: rc 1 leaves it to `cleanup`
+drop_child() { # <state-dir> <task>
+  local st="$1" task="$2" id
+  id="$(cat "$st/$task.id" 2>/dev/null)"; [ -n "$id" ] || return 0
+  [ -f "$st/$task.deleted" ] && return 0
+  if dam agent delete "$id" --yes --json >/dev/null 2>"$DAM_ERRF"; then
+    : > "$st/$task.deleted"; return 0
   fi
-  printf '%s\n' "$id" > "$st/$task.id"; rm -f "$st/$task.req" "$st/$task.queued"
+  printf '%s: sub-agent %s not deleted (%s) — benchmark-isolate.sh cleanup %s retries\n' "$task" "$id" "$(dam_err)" "$st"
+  return 1
+}
+
+# what the sub-agent runs over the link before its prompt: check out the seeded
+# commit into its home and unpack the task bundle (benchmark-child.sh unpack)
+setup_script() { # <state-dir> <task> <id>
+  local st="$1" task="$2" id="$3"
+  cat <<EOF
+set -eu
+d=/tmp/cg-bench
+cd "\$HOME"
+git config --global --get-all safe.directory 2>/dev/null | grep -qxF "\$HOME" || git config --global --add safe.directory "\$HOME"
+[ -d .git ] || git init -q
+git fetch -q "\$d/seed.bundle" "$(cat "$st/seed_ref")"
+git checkout -q -f --detach FETCH_HEAD
+[ "\$(git rev-parse HEAD)" = "$(cat "$st/commit")" ]
+CG_BENCHMARK_CHILD=1 CG_BENCH_HARNESS="$(cat "$st/harness")" CG_BENCH_AGENT_ID="$id" \\
+  bash "\$HOME/scripts/benchmark-child.sh" unpack "\$d/task.tgz" "$(sha256 < "$st/$task.tgz")"
+rm -rf "\$d"
+EOF
+}
+
+# give a created sub-agent its inputs and its prompt; REASON names a failure
+prepare_child() { # <state-dir> <task> <id>
+  local st="$1" task="$2" id="$3" conns c left ship out sess h e extra=()
+  REASON=""
+  conns="$(dam connection list "$id" --json 2>"$DAM_ERRF")" || { REASON="its connections could not be read ($(dam_err))"; return 1; }
+  for c in $(printf '%s' "$conns" | jq -r '.[]? | select(.provider == null) | .id' 2>/dev/null); do
+    dam connection revoke "$id" --connection "$c" --json >/dev/null 2>"$DAM_ERRF" \
+      || { REASON="connection $c could not be revoked ($(dam_err))"; return 1; }
+  done
+  left="$(dam connection list "$id" --json 2>"$DAM_ERRF" | jq -r '[.[]? | select(.provider == null) | .name] | join(", ")' 2>/dev/null)" \
+    || { REASON="its connections could not be read ($(dam_err))"; return 1; }
+  [ -z "$left" ] || { REASON="it still holds $left"; return 1; }
+  ship="$st/$task.ship"; rm -rf "$ship"; mkdir -p "$ship"
+  cp "$st/seed.bundle" "$ship/seed.bundle" && cp "$st/$task.tgz" "$ship/task.tgz" \
+    && setup_script "$st" "$task" "$id" > "$ship/setup.sh" || { rm -rf "$ship"; REASON="the inputs could not be staged"; return 1; }
+  out="$(tar -C "$ship" -cf - . | link "$id" 'd=/tmp/cg-bench; rm -rf "$d" && mkdir -p "$d" && tar -xf - -C "$d" && bash "$d/setup.sh"' 2>&1)" \
+    || { rm -rf "$ship"; REASON="the seed over the link failed ($(printf '%s' "$out" | tail -1 | cut -c1-300))"; return 1; }
+  rm -rf "$ship"
+  h="$(cat "$st/harness")"; e="$(cat "$st/effort" 2>/dev/null)"
+  # Claude Code takes the effort as a session setting; pi runs its own default
+  [ -n "$e" ] && [ "$h" = claude-code ] && extra=(--setting "effort=$e")
+  out="$(dam run "$id" --async --json --prompt-file "$st/$task.prompt" --model "$(cat "$st/dam_model")" \
+    ${extra[@]+"${extra[@]}"} 2>"$DAM_ERRF")"
+  sess="$(printf '%s' "$out" | jq -r '.sessionId // empty' 2>/dev/null)"
+  [ -n "$sess" ] || { REASON="the prompt was refused ($(dam_err))"; return 1; }
+  printf '%s\n' "$sess" > "$st/$task.session"
+}
+
+# spawn one built task: one create per attempt, kept at once; rc 1 on a
+# refusal, with the task still queued and any sub-agent made for it deleted
+spawn() { # <state-dir> <task>
+  local st="$1" task="$2" tries name out id
+  tries=$(( $(cat "$st/$task.tries" 2>/dev/null || printf 0) + 1 )); printf '%s\n' "$tries" > "$st/$task.tries"
+  name="cg-bench-$(cat "$st/tag")-$task-$tries"
+  out="$(dam agent create "$name" --parent "$SELF" --harness "$(cat "$st/harness")" --model "$(cat "$st/dam_model")" \
+    --description "code-guardian benchmark task $task of run $(cat "$st/ts"); deleted when the task ends" \
+    --wait --timeout "$CREATE_S" --json 2>"$DAM_ERRF")"
+  id="$(printf '%s' "$out" | jq -r '.id // empty' 2>/dev/null)"
+  if [ -z "$id" ]; then printf '%s: spawn refused — %s\n' "$task" "$(dam_err)"; return 1; fi
+  printf '%s\n' "$id" > "$st/$task.id"; date -u +%s > "$st/$task.spawned"; rm -f "$st/$task.deleted"
+  if ! prepare_child "$st" "$task" "$id"; then
+    printf '%s: spawn failed — %s\n' "$task" "$REASON"
+    # a sub-agent that stays is cleanup's (<state-dir>/orphans), never polled
+    drop_child "$st" "$task" || printf '%s\n' "$id" >> "$st/orphans"
+    rm -f "$st/$task.id" "$st/$task.spawned" "$st/$task.deleted" "$st/$task.session"
+    return 1
+  fi
+  rm -f "$st/$task.queued" "$st/$task.tgz"
   printf 'spawned %s -> %s\n' "$task" "$id"
 }
 
@@ -291,8 +403,33 @@ fill_slots() { # <state-dir> <running> <cap>
   done
 }
 
+# the sub-agents a state dir made and did not delete, as a JSON array
+own_ids() { # <state-dir>
+  local f t
+  { for f in "$1"/*.id; do
+      [ -f "$f" ] || continue; t="${f%.id}"
+      [ -f "$t.deleted" ] || cat "$f"
+    done
+    cat "$1/orphans" 2>/dev/null; } | jq -R 'select(length > 0)' | jq -cs .
+}
+
+# this agent's cg-bench-* sub-agents older than TTL_S: what a crashed run left
+sweep_stale() {
+  local id now
+  children || { printf 'stale sweep skipped: dam agent list failed (%s)\n' "$(dam_err)"; return 0; }
+  now="$(date -u +%s)"
+  for id in $(printf '%s' "$CHILDREN" | jq -r --argjson now "$now" --argjson ttl "$TTL_S" '.[]
+      | select((.name // "") | startswith("cg-bench-"))
+      | select(((.createdAt // "") | sub("\\.[0-9]+Z$"; "Z") | try fromdateiso8601 catch $now) <= ($now - $ttl))
+      | .id' 2>/dev/null); do
+    if dam agent delete "$id" --yes --json >/dev/null 2>"$DAM_ERRF"; then printf 'deleted stale sub-agent %s\n' "$id"
+    else printf 'stale sub-agent %s not deleted (%s)\n' "$id" "$(dam_err)"; fi
+  done
+  return 0
+}
+
 start() {
-  local model="" effort="" only="" commit="" branch="" cap="" from="" seen st ts root aroot arg slug dir ph task nonce tgz b64 sum d url sha h env prompt body n seq running f src
+  local model="" effort="" only="" commit="" branch="" cap="" from="" seen st ts root aroot arg slug dir ph task nonce tgz sha h prompt n seq running f src tries free served
   while [ "$#" -gt 0 ]; do
     case "$1" in
       (--commit) commit="$2"; shift 2;;
@@ -330,23 +467,36 @@ start() {
     [ -d "$from/snapshot" ] && [ -f "$from/expect.json" ] && [ -f "$from/memory_source" ] \
       || die "--snapshot $from holds no snapshot (snapshot/, expect.json, memory_source) — start that state-dir first"
   fi
-  # a script spawn naming no model runs on the agent's saved default, not on
-  # this session's model, so every spawn names one
+  # a sub-agent naming no model runs on its own default, not on this session's
+  # model, so every spawn names one
   [ -n "$model" ] || model="$(cg_harness_model)"
   [ -n "$model" ] || die "no model for the sub-agents: pass --model <this session's provider-qualified model>"
   case "$model" in (*?/?*) ;; (*) die "--model $model is not provider-qualified (<provider>/<id>)";; esac
   check_full "$commit" || return 1
   sha="$SEED_SHA"
+  h="$(cg_harness)"
+  served="$(served_model "$model" "$h")" \
+    || die "model $model is not served to $h sub-agents of this agent (dam agent models $SELF --harness $h) $(dam_err)"
   [ -z "$from" ] || [ "$(cat "$from/commit" 2>/dev/null)" = "$sha" ] \
     || die "--snapshot $from seeded another commit — one run seeds one commit"
   seed_clean "$root" "$sha" || return 1
   mkdir -p "$st" || die "cannot create $st"
+  st="$(cd "$st" && pwd)"
   [ ! -f "$st/commit" ] || [ "$(cat "$st/commit")" = "$sha" ] \
     || die "$st seeded commit $(head -c 12 "$st/commit") — a retry seeds the same commit"
   [ ! -f "$st/model" ] || [ "$(cat "$st/model")" = "$model" ] \
     || die "$st spawned on $(cat "$st/model") — a retry spawns on the same model"
+  sweep_stale
+  children || die "dam agent list failed ($(dam_err))"
+  # the slots this run's own sub-agents do not hold: the cap of what runs at once
+  free=$(( LIMIT - $(printf '%s' "$CHILDREN" | jq --argjson own "$(own_ids "$st")" '[.[] | select(.id as $i | $own | index($i) | not)] | length') ))
+  [ "$free" -gt 0 ] || die "no free sub-agent slot: this agent holds $((LIMIT - free)) of $LIMIT"
+  [ "$cap" -le "$free" ] || cap="$free"
   printf '%s\n' "$ts" > "$st/ts"; printf '%s\n' "$effort" > "$st/effort"; printf '%s\n' "$sha" > "$st/commit"
-  printf '%s\n' "$model" > "$st/model"; printf '%s\n' "$cap" > "$st/max_parallel"
+  printf '%s\n' "$model" > "$st/model"; printf '%s\n' "$served" > "$st/dam_model"; printf '%s\n' "$h" > "$st/harness"
+  printf '%s\n' "$cap" > "$st/max_parallel"
+  [ -s "$st/tag" ] || printf '%s' "$st" | sha256 | cut -c1-8 > "$st/tag"
+  seed_bundle "$st" "$sha" "$(cat "$st/tag")"
   # one snapshot per run, so every task — a retry included — gets the same
   # memory and skills, and the expected provenance describes exactly them
   if [ -n "$from" ]; then
@@ -373,40 +523,25 @@ start() {
     rm -f "$st/expect.json.tmp"
   fi
   jq -e 'type == "object"' "$st/expect.json" >/dev/null 2>&1 || die "the expected provenance could not be written"
-  d="$(def_ref)"
-  url="https://$(refhost "$d")/$(refslug "$d").git"
-  h="$(cg_harness)"
   n=0; seq="$(cat "$st/qseq" 2>/dev/null)"; case "$seq" in (''|*[!0-9]*) seq=0;; esac
   for arg in "$@"; do
     case "$arg" in (adaptive/*) slug="${arg#adaptive/}"; dir="$aroot/$slug";; (*) slug="$arg"; dir="$root/$slug";; esac
     for ph in $PHASES; do
       task="$slug-$ph"
       [ -z "$only" ] || case " $only " in (*" $task "*) ;; (*) continue;; esac
-      rm -f "$st/$task".*
+      # a retry replaces the task's state; a sub-agent of the earlier attempt goes first
+      if [ -f "$st/$task.id" ] && [ ! -f "$st/$task.deleted" ]; then
+        drop_child "$st" "$task" || die "$task: the earlier attempt's sub-agent is still there"
+      fi
+      tries="$(cat "$st/$task.tries" 2>/dev/null)"
+      rm -rf "$st/$task".*
+      [ -z "$tries" ] || printf '%s\n' "$tries" > "$st/$task.tries"
       nonce="bench-$ts-$task"
       tgz="$st/$task.tgz"
       bundle "$dir" "$ph" "$tgz" "$st/snapshot" || return 1
-      b64="$st/$task.b64"; base64 < "$tgz" | tr -d '\n' > "$b64"
-      sum="$(sha256 < "$tgz")"
-      # the bundle travels in a file: one argv entry is capped at 128 KiB (MAX_ARG_STRLEN)
-      env="$st/$task.env"
-      fold -w "$CHUNK" "$b64" | jq -R . | jq -s --arg sum "$sum" --arg h "$h" '
-        [to_entries[] | {name: ("CG_BENCH_B64_" + (.key | tostring | if length < 2 then "0" + . else . end)), value: .value}]
-        + [{name: "CG_BENCH_SHA256", value: $sum}, {name: "CG_BENCH_HARNESS", value: $h},
-           {name: "CG_BENCHMARK_CHILD", value: "1"}]' > "$env" || die "$task: bundle not encoded"
       prompt="$(sed -e "s/{{SLUG}}/$slug/g" -e "s/{{PHASE}}/$ph/g" -e "s/{{TS}}/$ts/g" -e "s/{{NONCE}}/$nonce/g" \
         "$SCRIPT_DIR/templates/benchmark-child.md")"
-      body="$st/$task.req"
-      jq -n --arg h "$h" --arg p "$prompt" --argjson schema "$RESULT_SCHEMA" --arg l "cg-bench $task" \
-        --argjson ttl "$TTL_MS" --arg url "$url" --arg sha "$sha" --slurpfile env "$env" \
-        --arg model "$model" --arg effort "$effort" '
-        {harness: $h, prompt: $p, schema: $schema, label: $l, ttlMs: $ttl, connections: [],
-         seed: {url: $url, commit: $sha, into: "home"},
-         install: {command: "bash \"$HOME/scripts/benchmark-child.sh\" unpack"}, env: $env[0]}
-        + {harnessConfig: ({model: $model}
-             + (if $effort == "" or $h != "claude-code" then {} else {configOptions: {effort: $effort}} end))}' \
-        > "$body" || die "$task: request not built"
-      rm -f "$b64" "$env"
+      printf '%s\n' "$prompt" > "$st/$task.prompt" || die "$task: prompt not written"
       seq=$((seq + 1)); printf '%s\n' "$seq" > "$st/$task.queued"; printf '%s\n' "$nonce" > "$st/$task.nonce"
       n=$((n + 1))
     done
@@ -424,9 +559,27 @@ start() {
   [ "$n" -eq 0 ] || printf 'queued %s task(s) — wait spawns them as running ones end (max %s at once)\n' "$n" "$cap"
 }
 
+# a done run's result file, read back over the link (a sleeping sub-agent is
+# woken once); rc 1 with the reason in <task>.failed
+fetch_result() { # <state-dir> <task> <view>
+  local st="$1" task="$2" view="$3" id slug ph f
+  id="$(cat "$st/$task.id")"; ph="${task##*-}"; slug="${task%-*}"
+  f="\$HOME/work/benchmark/.result-$slug-$ph.json"
+  if ! link "$id" "cat \"$f\"" > "$st/$task.result.tmp" 2>/dev/null; then
+    dam agent wake "$id" >/dev/null 2>&1
+    link "$id" "cat \"$f\"" > "$st/$task.result.tmp" 2>/dev/null
+  fi
+  if jq -e 'type == "object"' "$st/$task.result.tmp" >/dev/null 2>&1; then
+    mv "$st/$task.result.tmp" "$st/$task.result.json"; return 0
+  fi
+  rm -f "$st/$task.result.tmp"
+  printf '%s' "$view" | jq -r '"the run ended (\(.result.stopReason // "unknown")) with no result file: \((.result.finalText // "") | .[0:200])"' \
+    > "$st/$task.failed" 2>/dev/null || printf 'the run ended with no result file\n' > "$st/$task.failed"
+  return 1
+}
+
 wait_all() { # <state-dir>
-  local st="$1" deadline f task id view status running done_n failed_n total unanswered queued cap before
-  ROOT="$(rest_root)" || die "no platform sub-agent route here"
+  local st="$1" deadline f task id sess view status running done_n failed_n total unanswered queued cap before now
   cap="$(max_parallel "$(cat "$st/max_parallel" 2>/dev/null)")"
   deadline=$(( $(date -u +%s) + WAIT_S ))
   while :; do
@@ -436,20 +589,33 @@ wait_all() { # <state-dir>
       total=$((total + 1)); task="${f##*/}"; task="${task%.id}"
       if [ -f "$st/$task.result.json" ]; then done_n=$((done_n + 1)); continue; fi
       if [ -f "$st/$task.failed" ]; then failed_n=$((failed_n + 1)); continue; fi
-      id="$(cat "$f")"
-      view="$(rest GET "/invocations/$id" 2>/dev/null)" || { running=$((running + 1)); unanswered=$((unanswered + 1)); continue; }
+      id="$(cat "$f")"; sess="$(cat "$st/$task.session" 2>/dev/null)"
+      view="$(dam run get "$id" "$sess" --json 2>"$DAM_ERRF")"
       status="$(printf '%s' "$view" | jq -r '.status // empty' 2>/dev/null)"
+      case "$status" in (''|none) grep -qi 'interrupted' "$DAM_ERRF" 2>/dev/null && status=interrupted;; esac
+      now="$(date -u +%s)"
       case "$status" in
-        (done) printf '%s' "$view" | jq '.result' > "$st/$task.result.json"; done_n=$((done_n + 1));;
-        (failed) printf '%s' "$view" | jq -r '.errorReason // "no reason given"' > "$st/$task.failed"; failed_n=$((failed_n + 1));;
-        (*) running=$((running + 1));;
+        (done)
+          if fetch_result "$st" "$task" "$view"; then done_n=$((done_n + 1)); else failed_n=$((failed_n + 1)); fi
+          drop_child "$st" "$task";;
+        (interrupted)
+          printf '%s\n' "$(dam_err)" > "$st/$task.failed"; failed_n=$((failed_n + 1)); drop_child "$st" "$task";;
+        (*)
+          if [ $((now - $(cat "$st/$task.spawned" 2>/dev/null || printf '%s' "$now"))) -ge "$TTL_S" ]; then
+            dam run cancel "$id" "$sess" >/dev/null 2>&1
+            printf 'deadline: no result %ss after the spawn\n' "$TTL_S" > "$st/$task.failed"
+            failed_n=$((failed_n + 1)); drop_child "$st" "$task"
+          else
+            running=$((running + 1)); [ "$status" = pending ] || unanswered=$((unanswered + 1))
+          fi;;
       esac
     done
     # queued tasks take the slots that ended tasks freed
     before="$(ls "$st" | grep -c '\.queued$')"
     fill_slots "$st" "$running" "$cap" || { printf 'the task stays queued — call wait again, or retry it with start --only\n'; return 1; }
     queued="$(ls "$st" | grep -c '\.queued$')"
-    running=$((running + before - queued)); total=$((total + before))
+    running=$((running + before - queued))
+    total=0; for f in "$st"/*.id "$st"/*.queued; do [ -f "$f" ] && total=$((total + 1)); done
     [ "$total" -gt 0 ] || die "no spawned task in $st"
     if [ "$running" -eq 0 ] && [ "$queued" -eq 0 ]; then
       printf 'all %s task(s) ended: %s done, %s failed\n' "$total" "$done_n" "$failed_n"; return 0
@@ -464,7 +630,7 @@ wait_all() { # <state-dir>
 }
 
 collect() { # <state-dir> <raw-dir>
-  local st="$1" raw="$2" exp="$1/expect.json" ts asked want f task slug ph r out="[]" bad
+  local st="$1" raw="$2" exp="$1/expect.json" ts asked want f task slug ph r out="[]" bad undeleted
   ts="$(cat "$st/ts" 2>/dev/null)"; [ -n "$ts" ] || die "no run timestamp in $st"
   # the effort start passed stands in where a sub-agent's harness exposes none
   asked="$(cat "$st/effort" 2>/dev/null)"
@@ -472,6 +638,7 @@ collect() { # <state-dir> <raw-dir>
   want="$(cat "$st/model" 2>/dev/null)"; [ -n "$want" ] || die "no spawn model in $st"
   jq -e 'type == "object"' "$exp" >/dev/null 2>&1 || die "expected provenance unreadable: $exp"
   mkdir -p "$raw"
+  undeleted="$(own_ids "$st")"
   for f in "$st"/*.queued; do
     [ -f "$f" ] || continue
     task="${f##*/}"; task="${task%.queued}"
@@ -509,7 +676,7 @@ collect() { # <state-dir> <raw-dir>
               model: $r.model, harness_version: ($p.harness_version // null), effort: ($p.effort // "unknown"),
               differs: $diff}]')"
   done
-  printf '%s' "$out" | jq '
+  printf '%s' "$out" | jq --argjson u "$undeleted" '
     [.[] | select(has("failed") | not)] as $ok
     | {tasks: (reduce $ok[] as $t ({}; .[$t.slug][$t.phase] =
         {seconds: $t.seconds, tokens: $t.tokens, suppressed: $t.suppressed, spawn: $t.spawn})),
@@ -519,7 +686,8 @@ collect() { # <state-dir> <raw-dir>
        failed: [.[] | select(has("failed")) | {task, reason: .failed}],
        mismatches: ([$ok[] | select(.differs | length > 0) | {task, fields: .differs}]
          + (if ([$ok[].model] | unique | length) > 1 then [{task: "all", fields: ["model"]}] else [] end)
-         + (if ([$ok[].effort] | unique | length) > 1 then [{task: "all", fields: ["effort"]}] else [] end))}' \
+         + (if ([$ok[].effort] | unique | length) > 1 then [{task: "all", fields: ["effort"]}] else [] end)),
+       undeleted: $u}' \
     | tee "$st/collected.json"
   jq -e '(.failed | length) == 0 and (.mismatches | length) == 0' "$st/collected.json" >/dev/null || return 1
   # raw files only for a clean collection: results/raw is append-only, and an
@@ -534,6 +702,32 @@ collect() { # <state-dir> <raw-dir>
       jq -r --arg p "$p" '.skills[$p] | tostring' "$f" > "$raw/$ts-$task-skills/$p"
     done
   done
+}
+
+# every sub-agent the state dirs recorded and did not delete: its run
+# cancelled, then deleted; rc 1 when one stays
+cleanup() { # <state-dir>…
+  local st f task id rc=0 left
+  for st in "$@"; do
+    [ -d "$st" ] || continue
+    if [ -s "$st/orphans" ]; then
+      left=""
+      for id in $(cat "$st/orphans"); do
+        if dam agent delete "$id" --yes --json >/dev/null 2>"$DAM_ERRF"; then printf 'deleted %s\n' "$id"
+        else left="$left$id"$'\n'; rc=1; printf 'sub-agent %s not deleted (%s)\n' "$id" "$(dam_err)"; fi
+      done
+      printf '%s' "$left" > "$st/orphans"
+    fi
+    for f in "$st"/*.id; do
+      [ -f "$f" ] || continue
+      task="${f##*/}"; task="${task%.id}"; id="$(cat "$f")"
+      [ -f "$st/$task.deleted" ] && continue
+      [ -f "$st/$task.result.json" ] || [ -f "$st/$task.failed" ] \
+        || dam run cancel "$id" "$(cat "$st/$task.session" 2>/dev/null)" >/dev/null 2>&1
+      if drop_child "$st" "$task"; then printf 'deleted %s (%s)\n' "$id" "$task"; else rc=1; fi
+    done
+  done
+  return "$rc"
 }
 
 ACTION="${1:-}"; shift 2>/dev/null || true
@@ -554,5 +748,9 @@ case "$ACTION" in
   (collect)
     [ "$#" -eq 2 ] || die "usage: benchmark-isolate.sh collect <state-dir> <raw-dir>"
     collect "$@";;
-  (*) printf 'usage: benchmark-isolate.sh check [repos] | bundle | start | wait | collect (see the header)\n' >&2; exit 2;;
+  (cleanup)
+    [ "$#" -ge 1 ] || die "usage: benchmark-isolate.sh cleanup <state-dir>… | --stale"
+    if [ "$1" = --stale ]; then [ -n "$SELF" ] || die "PLATFORM_AGENT_ID is unset"; sweep_stale
+    else cleanup "$@"; fi;;
+  (*) printf 'usage: benchmark-isolate.sh check [repos] | bundle | start | wait | collect | cleanup (see the header)\n' >&2; exit 2;;
 esac

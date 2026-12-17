@@ -495,6 +495,10 @@ A failure is not blocking: tell the operator to create it manually.
       → **Model prices**), `## Benchmark sufficiency` table
       (`docs/benchmark.md` → **Sufficiency by tier**) and `## Benchmark
       languages` table (`docs/benchmark.md` → **Languages**).
+    - Run `bash "$HOME/scripts/benchmark-isolate.sh" check` and give the
+      operator the reason it prints, if any; the DAM connection's **Create and
+      delete sub-agents** switch is the operator's (`docs/benchmark.md` →
+      **Isolation**).
 
     A key already in `work/CONFIG.md` is kept and not asked again.
 11. **Ready-to-land nudge** (only when Slack is enabled) — ask:

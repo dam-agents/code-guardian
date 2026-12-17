@@ -202,9 +202,9 @@ Per-key semantics are in [`docs/config.md`](docs/config.md); summary:
   the `mcp__platform-outbound__*` tools for schedules, one-time sessions,
   session titles and Slack. The monitor's opt-ins call that server from a
   script at the `platform-outbound` URL of `~/.mcp.json`
-  (`scripts/lib/mcp.sh`); the benchmark uses the platform's Driver REST routes
-  (`docs/benchmark.md` → **Isolation**). Running elsewhere requires adapting
-  those assumptions.
+  (`scripts/lib/mcp.sh`); the benchmark makes throwaway sub-agents with the
+  `dam` CLI and seeds them over `ssh sub-<id>` (`docs/benchmark.md` →
+  **Isolation**). Running elsewhere requires adapting those assumptions.
 - **GitHub hosts:** every repo reference is `[<host>/]<owner>/<repo>`, so each
   may live on `github.com` or a GitHub Enterprise instance. Each host must be
   authenticated (`gh auth login --hostname <host>`, operator-only) and
@@ -236,6 +236,9 @@ Per-key semantics are in [`docs/config.md`](docs/config.md); summary:
   definition repo.
 - **Slack** — optional, needed only when Slack notifications are enabled
   (`mcp__platform-outbound__send_channel_message`).
+- **DAM** — optional, needed only for the benchmark's isolated runs, with
+  **Create and delete sub-agents** switched on in its Platform access
+  (operator-only; `docs/benchmark.md` → **Isolation**).
 
 ## Persistence
 

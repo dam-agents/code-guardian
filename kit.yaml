@@ -51,6 +51,12 @@ connections:
       message to the monitor owner (the escalation owner by default). A
       developer on the roster can ask in the channel for an issue or, once
       enabled, a draft pull request on the agent's own definition repository.
+  - accepts: [dam]
+    note: >-
+      Used only by the optional model benchmark, which runs each review task
+      in a throwaway sub-agent of this agent and deletes it after. Turn on
+      "Create and delete sub-agents" in this connection's Platform access;
+      without it the benchmark cannot run isolated.
 channels:
   - type: slack
     note: >-

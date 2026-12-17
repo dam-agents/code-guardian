@@ -68,7 +68,8 @@ export LC_ALL=C
 MODE="${1:-review}"
 # a benchmark sub-agent replays one review and nothing else (docs/benchmark.md
 # → Isolated review): no worklist, no bookkeeping, no network
-if [ "${CG_BENCHMARK_CHILD:-}" = 1 ]; then
+. "$(cd "$(dirname "$0")" && pwd)/lib/bench-child.sh"
+if cg_bench_child; then
   jq -n --arg m "$MODE" '{mode: $m, nothing_to_do: true, logs: ["benchmark sub-agent — no preflight"]}'
   exit 0
 fi
