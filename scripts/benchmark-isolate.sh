@@ -562,19 +562,25 @@ start() {
 # a done run's result file, read back over the link (a sleeping sub-agent is
 # woken once); rc 1 with the reason in <task>.failed
 fetch_result() { # <state-dir> <task> <view>
-  local st="$1" task="$2" view="$3" id slug ph f
+  local st="$1" task="$2" view="$3" id slug ph f rc
   id="$(cat "$st/$task.id")"; ph="${task##*-}"; slug="${task%-*}"
   f="\$HOME/work/benchmark/.result-$slug-$ph.json"
-  if ! link "$id" "cat \"$f\"" > "$st/$task.result.tmp" 2>/dev/null; then
+  # cat exits 1 on a missing file; ssh exits 255 when the link does not answer
+  link "$id" "cat \"$f\"" > "$st/$task.result.tmp" 2>/dev/null; rc=$?
+  if [ "$rc" -eq 255 ]; then
     dam agent wake "$id" >/dev/null 2>&1
-    link "$id" "cat \"$f\"" > "$st/$task.result.tmp" 2>/dev/null
+    link "$id" "cat \"$f\"" > "$st/$task.result.tmp" 2>/dev/null; rc=$?
   fi
-  if jq -e 'type == "object"' "$st/$task.result.tmp" >/dev/null 2>&1; then
+  if [ "$rc" -eq 0 ] && jq -e 'type == "object"' "$st/$task.result.tmp" >/dev/null 2>&1; then
     mv "$st/$task.result.tmp" "$st/$task.result.json"; return 0
   fi
   rm -f "$st/$task.result.tmp"
-  printf '%s' "$view" | jq -r '"the run ended (\(.result.stopReason // "unknown")) with no result file: \((.result.finalText // "") | .[0:200])"' \
-    > "$st/$task.failed" 2>/dev/null || printf 'the run ended with no result file\n' > "$st/$task.failed"
+  if [ "$rc" -eq 255 ]; then
+    printf 'the result could not be read: the link to %s does not answer\n' "$id" > "$st/$task.failed"
+  else
+    printf '%s' "$view" | jq -r '"the run ended (\(.result.stopReason // "unknown")) with no result file: \((.result.finalText // "") | .[0:200])"' \
+      > "$st/$task.failed" 2>/dev/null || printf 'the run ended with no result file\n' > "$st/$task.failed"
+  fi
   return 1
 }
 

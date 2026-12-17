@@ -453,6 +453,14 @@ check_eq "$RC:$(grep -c '^agent wake ' "$DAM_DIR/log")" 0:1 'a link that does no
 iso collect "$SANDBOX/st" "$SANDBOX/raw"
 check_eq "$RC" 0 'the woken sub-agent result collects'
 
+iso_case wait_names_a_link_that_does_not_answer
+seed_state
+result_of m1 | task_done 1 ts-api first; result_of m1 | task_done 2 ts-api rereview
+printf '#!/usr/bin/env bash\nexit 255\n' > "$SANDBOX/bin/ssh"
+iso wait "$SANDBOX/st"
+check_eq "$RC:$(deletes)" 0:2 'the tasks end as failed, and their sub-agents are deleted'
+check_eq "$(cat "$SANDBOX/st/ts-api-first.failed")" "the result could not be read: the link to $(sub 1) does not answer" 'the reason names the link, not a missing file'
+
 iso_case collect_flags_a_drifted_input
 seed_state
 result_of m1 | task_done 1 ts-api first; result_of m-other | task_done 2 ts-api rereview

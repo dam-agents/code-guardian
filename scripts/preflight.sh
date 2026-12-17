@@ -386,8 +386,8 @@ if [ "$MODE" = "benchmark" ]; then
   [ -n "$BENCH_JUDGE" ] || { BENCH_JUDGE=off; BENCH_JUDGE_WHY="the judge resolve failed"; }
   [ -n "$BENCH_JUDGE_WHY" ] && log "benchmark judge unavailable — $BENCH_JUDGE_WHY"
   # isolation (docs/benchmark.md → Isolation): the reviews run in sub-agents
-  # that hold no ground truth only while the work repo is not public and the
-  # seeded definition repo is — two GitHub GETs, on a run entry only
+  # that hold no ground truth only while the work repo is not public — one
+  # GitHub GET, on a run entry only
   BENCH_ISO_WHY="$(WORK_DIR="$WORK" bash "$SCRIPT_DIR/benchmark-isolate.sh" check repos 2>/dev/null)" \
     || { BENCH_ISO_WHY="${BENCH_ISO_WHY:-the isolation check failed}"; log "benchmark isolation unavailable — $BENCH_ISO_WHY"; }
   # the panel is resolve's served members, never the raw config ids: the run
