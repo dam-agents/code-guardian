@@ -2128,13 +2128,14 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
   const SVC_INK = { ok: "--approved", warn: "--waiting", down: "--closed", na: "--line" };
 
   // ---------- bridge ----------
-  const bridge = window.platform;
+  // The platform's publish check wants every bridge call written as platform.<method>(...).
+  const hasBridge = () => typeof platform !== "undefined";
   class Said extends Error {}
   const REQUEST_WAIT = 15000, DATA_WAIT = 60000;
   async function api(method, path, body, wait = REQUEST_WAIT) {
-    if (!bridge) throw new Said("The page can't load here. Open it from the link the operator shared with you.");
+    if (!hasBridge()) throw new Said("The page can't load here. Open it from the link the operator shared with you.");
     let res;
-    const call = bridge.request({ method, path, body: body === undefined ? undefined : JSON.stringify(body), contentType: body === undefined ? undefined : "application/json" });
+    const call = platform.request({ method, path, body: body === undefined ? undefined : JSON.stringify(body), contentType: body === undefined ? undefined : "application/json" });
     try { res = method === "GET" ? await Promise.race([call, new Promise((_, no) => setTimeout(() => no(new Error("offline")), wait))]) : await call; }
     catch { throw new Error("offline"); }
     let data = {};
@@ -2145,7 +2146,7 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
     if (data.ping) {
       const missed = () => toast(`${name()} could not be called right away. Send it again in a minute.`);
       const opts = data.ping_conversation ? { conversation: data.ping_conversation } : undefined;
-      try { const sent = bridge.sendPrompt(data.ping, opts); if (sent && typeof sent.catch === "function") sent.catch(missed); } catch { missed(); }
+      try { const sent = platform.sendPrompt(data.ping, opts); if (sent && typeof sent.catch === "function") sent.catch(missed); } catch { missed(); }
     }
     return data;
   }
@@ -3276,7 +3277,9 @@ const CMD_RE = /^(?:review #\d{1,7}|re-review #\d{1,7}|publish the review guide 
     finally { asking = false; S.quiet = false; }
   }
   async function start() {
-    if (!bridge) { $("#detail").innerHTML = `<div class="panel">The page can't load here. Open it from the link the operator shared with you.</div>`; $("#main").classList.add("has-detail"); return; }
+    if (!hasBridge()) { $("#detail").innerHTML = `<div class="panel">The page can't load here. Open it from the link the operator shared with you.</div>`; $("#main").classList.add("has-detail"); return; }
+    // A public snapshot has no server: it shows the published notice (page data), never the Desk's data.
+    if (platform.live === false) { let note = ""; try { note = await platform.data.get("snapshot.md"); } catch { note = ""; } $("#detail").innerHTML = `<div class="panel">${esc(note || "The Desk is a live page. Ask the owner to share it with you.")}</div>`; $("#main").classList.add("has-detail"); return; }
     for (;;) { try { await load(); break; } catch (e) { $("#detail").innerHTML = `<div class="panel">${esc(e instanceof Said ? e.message : "Code Guardian can't be reached right now. Retrying…")}</div>`; $("#detail").drawn = undefined; $("#main").classList.add("has-detail"); if (e instanceof Said) return; await new Promise((ok) => setTimeout(ok, 4000)); } }
     setInterval(() => { poll().catch(() => {}); }, 4000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) { tick = -1; poll().catch(() => {}); } });

@@ -236,9 +236,10 @@ Per-key semantics are in [`docs/config.md`](docs/config.md); summary:
   definition repo.
 - **Slack** — optional, needed only when Slack notifications are enabled
   (`mcp__platform-outbound__send_channel_message`).
-- **DAM** — optional, needed only for the benchmark's isolated runs, with
+- **DAM** — optional, needed for the benchmark's isolated runs, with
   **Create and delete sub-agents** switched on in its Platform access
-  (operator-only; `docs/benchmark.md` → **Isolation**).
+  (operator-only; `docs/benchmark.md` → **Isolation**), and to publish the
+  Desk (`docs/desk.md` → **Publish**).
 
 ## Persistence
 

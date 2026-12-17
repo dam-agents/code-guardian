@@ -1,0 +1,1 @@
+The Desk is a live page. It shows the state of Code Guardian only to the people that the owner shares it with, after they sign in. A public link shows no data. Ask the owner to add you as a viewer of the Desk.

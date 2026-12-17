@@ -53,10 +53,10 @@ connections:
       enabled, a draft pull request on the agent's own definition repository.
   - accepts: [dam]
     note: >-
-      Used only by the optional model benchmark, which runs each review task
-      in a throwaway sub-agent of this agent and deletes it after. Turn on
-      "Create and delete sub-agents" in this connection's Platform access;
-      without it the benchmark cannot run isolated.
+      Used by the optional model benchmark, which runs each review task in a
+      throwaway sub-agent of this agent and deletes it after, and to publish
+      the Desk. Turn on "Create and delete sub-agents" in this connection's
+      Platform access; without it the benchmark cannot run isolated.
 channels:
   - type: slack
     note: >-
