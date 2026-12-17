@@ -72,13 +72,15 @@ STUB
 }
 
 # ssh into sub-<id>: the setup call keeps its stdin in $SSH_DIR/<id>.tar and,
-# under SSH_EXEC=1, runs it in $SSH_DIR/<id>/home; any other call runs there
+# under SSH_EXEC=1, runs it in $SSH_DIR/<id>/home; any other call runs there;
+# under SSH_HANG=1 every call hangs (a link that stops answering)
 write_ssh_stub() {
   cat > "$SANDBOX/bin/ssh" <<'STUB'
 #!/usr/bin/env bash
 S="${SSH_DIR:?}"; host=""
 while [ "$#" -gt 0 ]; do case "$1" in (-o) shift 2;; (sub-*) host="$1"; shift; break;; (*) shift;; esac; done
 id="${host#sub-}"; cmd="$*"; printf '%s %s\n' "$id" "$cmd" >> "$S/log"
+[ "${SSH_HANG:-0}" = 1 ] && exec sleep 60
 mkdir -p "$S/$id/home"
 case "$cmd" in
   (d=/tmp/cg-bench*)
@@ -375,6 +377,12 @@ check_eq "$RC" 1 'a failed seed stops start'
 assert_out_contains 'spawn failed — the seed over the link failed (setup failed on the sub-agent)' 'the link error is relayed'
 check_eq "$(deletes):$(grep -c '^run ' "$DAM_DIR/log")" 1:0 'the sub-agent is deleted and never prompted'
 
+iso_case start_spawn_bounds_a_silent_link
+iso_env SSH_HANG=1 CG_BENCH_SEED_S=1 bash "$ISO" start --model "$M" "$SANDBOX/st" 20261101T060000Z "$WORK/benchmark/fixture" ts-api > "$SANDBOX/out" 2>&1; RC=$?; OUT="$(cat "$SANDBOX/out")"
+check_eq "$RC" 1 'a seed that gets no answer stops start'
+assert_out_contains "spawn failed — the seed over the link failed (the link to $(sub 1) gave no answer in 1s)" 'the reason names the limit'
+check_eq "$(deletes):$(grep -c '^run ' "$DAM_DIR/log")" 1:0 'the sub-agent is deleted and never prompted'
+
 iso_case start_spawn_keeps_an_undeletable_sub_agent_for_cleanup
 : > "$DAM_DIR/revoke.noop"; printf 'error: the server is busy\n' > "$DAM_DIR/delete.err"
 iso start --model "$M" "$SANDBOX/st" 20261101T060000Z "$WORK/benchmark/fixture" ts-api
@@ -460,6 +468,20 @@ printf '#!/usr/bin/env bash\nexit 255\n' > "$SANDBOX/bin/ssh"
 iso wait "$SANDBOX/st"
 check_eq "$RC:$(deletes)" 0:2 'the tasks end as failed, and their sub-agents are deleted'
 check_eq "$(cat "$SANDBOX/st/ts-api-first.failed")" "the result could not be read: the link to $(sub 1) does not answer" 'the reason names the link, not a missing file'
+
+iso_case wait_bounds_a_silent_link
+seed_state
+result_of m1 | task_done 1 ts-api first; result_of m1 | task_done 2 ts-api rereview
+OUT="$(iso_env SSH_HANG=1 CG_BENCH_READ_S=1 bash "$ISO" wait "$SANDBOX/st" 2>>"$STDERR_LOG")"; RC=$?
+check_eq "$RC:$(deletes)" 0:2 'a result read that gets no answer ends its task, and the sub-agents are deleted'
+check_eq "$(cat "$SANDBOX/st/ts-api-first.failed")" "the result could not be read: the link to $(sub 1) does not answer" 'the reason names the link'
+
+iso_case wait_fails_a_task_with_no_spawn_time
+seed_state
+: > "$SANDBOX/st/ts-api-first.spawned"; rm -f "$SANDBOX/st/ts-api-rereview.spawned"
+iso_env CG_BENCH_WAIT_S=0 bash "$ISO" wait "$SANDBOX/st" > "$SANDBOX/out" 2>/dev/null; RC=$?; OUT="$(cat "$SANDBOX/out")"
+check_eq "$RC:$(deletes)" 0:2 'an empty or missing spawn time ends the task at the deadline instead of aborting wait'
+check_eq "$(cat "$SANDBOX/st/ts-api-first.failed")" 'deadline: no result 10800s after the spawn' 'the reason is the deadline'
 
 iso_case collect_flags_a_drifted_input
 seed_state

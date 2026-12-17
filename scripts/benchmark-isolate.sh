@@ -65,14 +65,19 @@
 # the seed bundle and the task bundle sent over `ssh sub-<id>`, checked out
 # into its home and unpacked by `benchmark-child.sh unpack`; then `dam run
 # --async` with the task's prompt. A spawn that fails after the create deletes
-# that sub-agent and leaves the task queued.
+# that sub-agent and leaves the task queued. Every call over the link is
+# bounded: a link that goes silent drops after 60 s of unanswered keepalives,
+# and on a host with `timeout` a seed ends after CG_BENCH_SEED_S (600) seconds
+# and a result read after CG_BENCH_READ_S (60) — a failed spawn, or a failed
+# task.
 #
 # `wait` polls for at most CG_BENCH_WAIT_S (480) seconds: rc 0 when every task
 # ended, rc 3 while some still run or wait in the queue, rc 1 when the platform
 # refuses a queued spawn (the task stays queued). A task ends when its run is
 # done — its result file is read back over the link — or failed, or past
-# CG_BENCH_TTL_S (10800) since its spawn, which cancels the run; every ended
-# task's sub-agent is deleted. `collect` writes each result's raw review and
+# CG_BENCH_TTL_S (10800) since its spawn (a missing or unreadable spawn time
+# counts as past it), which cancels the run; every ended task's sub-agent is
+# deleted. `collect` writes each result's raw review and
 # skill archive, prints one JSON object (tasks, model, harness_version,
 # effort, failed[], mismatches[], undeleted[]) and exits 1 on a failed task, a
 # malformed result, a task still queued, provenance that differs from
@@ -106,7 +111,9 @@ WAIT_S="${CG_BENCH_WAIT_S:-480}"
 POLL_S="${CG_BENCH_POLL_S:-15}"
 CREATE_S="${CG_BENCH_CREATE_S:-300}"            # dam agent create --wait
 LIMIT="${CG_BENCH_SUBAGENT_LIMIT:-10}"          # sub-agents per parent, Apps counted
-SSH_OPTS="-o BatchMode=yes -o ConnectTimeout=30"
+SEED_S="${CG_BENCH_SEED_S:-600}"                # one seed over the link
+READ_S="${CG_BENCH_READ_S:-60}"                 # one result read over the link
+SSH_OPTS="-o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
 SELF="${PLATFORM_AGENT_ID:-}"
 PHASES="first rereview"
 CORE="$WORK/benchmark/fixture"                  # CORE.json and core-memory/ live here
@@ -305,9 +312,16 @@ max_parallel() { # [value]
   case "$v" in (''|*[!0-9]*|0*) printf '8';; (*) printf '%s' "$v";; esac
 }
 
-link() { # <sub-agent id> <remote command> — stdin and stdout pass through
+# one bounded call over the link: a silent link drops after 4 keepalives of
+# 15 s, and the command ends after <seconds> (on a host with `timeout`) — rc
+# 255 with a stderr line, the same as a link that does not answer
+link() { # <seconds> <sub-agent id> <remote command> — stdin and stdout pass through
+  local to=() rc
+  command -v timeout >/dev/null 2>&1 && to=(timeout -k 5 "$1")
   # shellcheck disable=SC2086
-  ssh $SSH_OPTS "sub-$1" "$2"
+  ${to[@]+"${to[@]}"} ssh $SSH_OPTS "sub-$2" "$3"; rc=$?
+  case "$rc" in (124|137) printf 'the link to %s gave no answer in %ss\n' "$2" "$1" >&2; rc=255;; esac
+  return "$rc"
 }
 
 # delete one task's sub-agent, once: rc 1 leaves it to `cleanup`
@@ -356,7 +370,7 @@ prepare_child() { # <state-dir> <task> <id>
   ship="$st/$task.ship"; rm -rf "$ship"; mkdir -p "$ship"
   cp "$st/seed.bundle" "$ship/seed.bundle" && cp "$st/$task.tgz" "$ship/task.tgz" \
     && setup_script "$st" "$task" "$id" > "$ship/setup.sh" || { rm -rf "$ship"; REASON="the inputs could not be staged"; return 1; }
-  out="$(tar -C "$ship" -cf - . | link "$id" 'd=/tmp/cg-bench; rm -rf "$d" && mkdir -p "$d" && tar -xf - -C "$d" && bash "$d/setup.sh"' 2>&1)" \
+  out="$(tar -C "$ship" -cf - . | link "$SEED_S" "$id" 'd=/tmp/cg-bench; rm -rf "$d" && mkdir -p "$d" && tar -xf - -C "$d" && bash "$d/setup.sh"' 2>&1)" \
     || { rm -rf "$ship"; REASON="the seed over the link failed ($(printf '%s' "$out" | tail -1 | cut -c1-300))"; return 1; }
   rm -rf "$ship"
   h="$(cat "$st/harness")"; e="$(cat "$st/effort" 2>/dev/null)"
@@ -565,11 +579,11 @@ fetch_result() { # <state-dir> <task> <view>
   local st="$1" task="$2" view="$3" id slug ph f rc
   id="$(cat "$st/$task.id")"; ph="${task##*-}"; slug="${task%-*}"
   f="\$HOME/work/benchmark/.result-$slug-$ph.json"
-  # cat exits 1 on a missing file; ssh exits 255 when the link does not answer
-  link "$id" "cat \"$f\"" > "$st/$task.result.tmp" 2>/dev/null; rc=$?
+  # cat exits 1 on a missing file; link exits 255 when the link does not answer
+  link "$READ_S" "$id" "cat \"$f\"" < /dev/null > "$st/$task.result.tmp" 2>/dev/null; rc=$?
   if [ "$rc" -eq 255 ]; then
     dam agent wake "$id" >/dev/null 2>&1
-    link "$id" "cat \"$f\"" > "$st/$task.result.tmp" 2>/dev/null; rc=$?
+    link "$READ_S" "$id" "cat \"$f\"" < /dev/null > "$st/$task.result.tmp" 2>/dev/null; rc=$?
   fi
   if [ "$rc" -eq 0 ] && jq -e 'type == "object"' "$st/$task.result.tmp" >/dev/null 2>&1; then
     mv "$st/$task.result.tmp" "$st/$task.result.json"; return 0
@@ -585,7 +599,7 @@ fetch_result() { # <state-dir> <task> <view>
 }
 
 wait_all() { # <state-dir>
-  local st="$1" deadline f task id sess view status running done_n failed_n total unanswered queued cap before now
+  local st="$1" deadline f task id sess view status running done_n failed_n total unanswered queued cap before now spawned
   cap="$(max_parallel "$(cat "$st/max_parallel" 2>/dev/null)")"
   deadline=$(( $(date -u +%s) + WAIT_S ))
   while :; do
@@ -607,7 +621,9 @@ wait_all() { # <state-dir>
         (interrupted)
           printf '%s\n' "$(dam_err)" > "$st/$task.failed"; failed_n=$((failed_n + 1)); drop_child "$st" "$task";;
         (*)
-          if [ $((now - $(cat "$st/$task.spawned" 2>/dev/null || printf '%s' "$now"))) -ge "$TTL_S" ]; then
+          spawned="$(cat "$st/$task.spawned" 2>/dev/null)"
+          case "$spawned" in (''|*[!0-9]*) spawned=0;; esac   # unreadable: past the deadline
+          if [ $((now - spawned)) -ge "$TTL_S" ]; then
             dam run cancel "$id" "$sess" >/dev/null 2>&1
             printf 'deadline: no result %ss after the spawn\n' "$TTL_S" > "$st/$task.failed"
             failed_n=$((failed_n + 1)); drop_child "$st" "$task"

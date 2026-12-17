@@ -331,8 +331,10 @@ its model provider. `benchmark-isolate.sh` makes each with `dam agent create
 the definition at the seeded commit (this checkout's HEAD, or a trial's
 `--commit`) and one bundle of its task's inputs over `ssh sub-<id>`, nothing
 else of this volume, prompts it with `dam run --async`, reads its result back
-over the link, and deletes it. The operator's yes to the benchmark is the yes
-to these deletes: the script deletes only the `cg-bench-*` sub-agents it made.
+over the link, and deletes it. Every call over the link is bounded: a link
+that goes silent drops after 60 s, and on a host with `timeout` a seed ends
+after 10 min and fails its spawn, a result read after 1 min and fails its task.
+The operator's yes to the benchmark is the yes to these deletes: the script deletes only the `cg-bench-*` sub-agents it made.
 `start` snapshots the memory files and skills once per run and writes the
 expected provenance to `$PSTATE/expect.json`. `benchmark-isolate.sh` refuses a
 bundle or a definition history (every commit of every local ref and of the
@@ -375,8 +377,8 @@ seeded commit) that holds ground truth, and a public work repo.
 3. `bash "$HOME/scripts/benchmark-isolate.sh" wait "$PSTATE-<n>"` in the
    foreground until exit 0; exit 3 means call it again (`wait` also spawns the
    queued tasks as slots free; exit 1 when the platform refuses a queued spawn —
-   abort). A task 3 h past its spawn is cancelled as failed; every ended
-   task's sub-agent is deleted. `collect` fails a task still queued (`queued,
+   abort). A task 3 h past its spawn, or with no readable spawn time, is
+   cancelled as failed; every ended task's sub-agent is deleted. `collect` fails a task still queued (`queued,
    never spawned`) and lists in `undeleted` the sub-agents a delete left.
 4. `bash "$HOME/scripts/benchmark-isolate.sh" collect "$PSTATE-<n>" "<raw dir>"`
    (`$HOME/work/benchmark/results/raw`) writes every raw review and skill
