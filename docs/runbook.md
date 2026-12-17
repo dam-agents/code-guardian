@@ -386,9 +386,9 @@ very last action.
 - No leftover `/tmp/review-pr-*` entries (clone, `.out`, `.s-*`, `.diff`,
   `.ctx`, `.state.json`, `.post.json`, `.fix`), `/tmp/cg-tailor.*` and
   `/tmp/cg-escape.*` clones,
-  `/tmp/benchmark-pr*` directories, `.bench-usage-*` nonce caches, or temp
-  payload files at run end — except for a PR that ended `state_damaged`, whose
-  paths the takeover's `prepare` removes. `/tmp/cg-worklist-*.json` belongs to
+  `/tmp/benchmark-pr*` directories, `.bench-usage-*` nonce caches, benchmark
+  `cg-bench-*` sub-agents, or temp payload files at run end — except for a PR
+  that ended `state_damaged`, whose paths the takeover's `prepare` removes. `/tmp/cg-worklist-*.json` belongs to
   the gate, which sweeps its own past 3 h — a run never deletes one.
 - One fire, one gate pass: a gated run consumes the worklist the gate
   computed, a dispatched session its unit worklist, and neither re-runs the

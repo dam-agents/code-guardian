@@ -251,7 +251,8 @@ No schedule runs the benchmark. A run starts in the operator's direct session:
   tasks run in their own isolated sub-agents (**Isolation**).
 - **Trial** — a branch of the definition (**Trial runs**).
 
-At most `benchmark_max_parallel` (default 8) sub-agents run at the same time.
+At most `benchmark_max_parallel` (default 8) sub-agents run at the same time,
+and never more than the sub-agent slots free when the run starts.
 The queue completes one model before the next, so a stopped run keeps full
 data for its completed models.
 
@@ -323,10 +324,17 @@ zero files across **all** fixtures — missing fixture coverage.
 
 ### Isolation
 
-Phase 1 runs in **isolated platform sub-agents**, one per fixture and phase,
-all at once, each with its own volume and no connection. A sub-agent gets the
-definition at the seeded commit (this checkout's HEAD, or a trial's
-`--commit`) and one bundle of its task's inputs, nothing else of this volume.
+Phase 1 runs in **throwaway platform sub-agents** of this agent, one per
+fixture and phase, all at once, each with its own volume and no connection but
+its model provider. `benchmark-isolate.sh` makes each with `dam agent create
+--parent`, revokes the copy of the DAM connection it is made with, sends it
+the definition at the seeded commit (this checkout's HEAD, or a trial's
+`--commit`) and one bundle of its task's inputs over `ssh sub-<id>`, nothing
+else of this volume, prompts it with `dam run --async`, reads its result back
+over the link, and deletes it. Every call over the link is bounded: a link
+that goes silent drops after 60 s, and on a host with `timeout` a seed ends
+after 10 min and fails its spawn, a result read after 1 min and fails its task.
+The operator's yes to the benchmark is the yes to these deletes: the script deletes only the `cg-bench-*` sub-agents it made.
 `start` snapshots the memory files and skills once per run and writes the
 expected provenance to `$PSTATE/expect.json`. `benchmark-isolate.sh` refuses a
 bundle or a definition history (every commit of every local ref and of the
@@ -334,7 +342,10 @@ seeded commit) that holds ground truth, and a public work repo.
 
 1. `isolation_unavailable` is set, or
    `bash "$HOME/scripts/benchmark-isolate.sh" check` (a trial: `check --commit
-   <SHA>`) prints a reason → **Isolation unavailable**.
+   <SHA>`) prints a reason → **Isolation unavailable**. The check needs the
+   DAM connection and a free sub-agent slot (ten per agent, Apps counted). The
+   owner's **Create and delete sub-agents** switch on that connection is not
+   readable: a `start` refusal names it, and turning it on is operator-only.
 2. Spawn every task — per model, one model after another, each with its own
    state dir (`$PSTATE-<n>` for model n); every model after the first reuses
    the first one's snapshot:
@@ -366,7 +377,9 @@ seeded commit) that holds ground truth, and a public work repo.
 3. `bash "$HOME/scripts/benchmark-isolate.sh" wait "$PSTATE-<n>"` in the
    foreground until exit 0; exit 3 means call it again (`wait` also spawns the
    queued tasks as slots free; exit 1 when the platform refuses a queued spawn —
-   abort). `collect` fails a task still queued (`queued, never spawned`).
+   abort). A task 3 h past its spawn, or with no readable spawn time, is
+   cancelled as failed; every ended task's sub-agent is deleted. `collect` fails a task still queued (`queued,
+   never spawned`) and lists in `undeleted` the sub-agents a delete left.
 4. `bash "$HOME/scripts/benchmark-isolate.sh" collect "$PSTATE-<n>" "<raw dir>"`
    (`$HOME/work/benchmark/results/raw`) writes every raw review and skill
    archive — only when nothing failed or mismatched — and prints per task
@@ -377,7 +390,6 @@ seeded commit) that holds ground truth, and a public work repo.
    `start` snapshotted, or another model) → abort.
 
 **Abort** = cleanup (step 11), nothing recorded, the reason in the chat UI.
-Sub-agents still running end at their deadline.
 
 ### Isolation unavailable
 
@@ -393,10 +405,11 @@ Sub-agents still running end at their deadline.
 
 Runs in the sub-agent that the prompt of
 [`scripts/templates/benchmark-child.md`](../scripts/templates/benchmark-child.md)
-names. `$HOME` holds the definition at the production commit; the bundle put
+names. `$HOME` holds the definition at the seeded commit; the bundle put
 the fixture inputs (no manifest) under `$HOME/work/benchmark/fixture/<slug>/`,
 `work/MEMORY.md`, `LESSONS.md`, `CONFIG.md` and the repo-sourced skills in
-place, and the harness adapter is installed.
+place, the harness adapter is installed, and `$HOME/.cg-benchmark-child` marks
+the sub-agent (`scripts/lib/bench-child.sh`).
 
 1. `NONCE` = the prompt's, `PSTATE="/tmp/benchmark-phase-$NONCE"`,
    `B="$HOME/work/benchmark/fixture/<slug>"`, `<ts>` = the prompt's, and
@@ -407,7 +420,7 @@ place, and the harness adapter is installed.
    `$HOME/work/benchmark/.measure-<slug>-<phase>.json`.
 3. `bash "$HOME/scripts/benchmark-child.sh" report <slug> <phase> <ts> <model> <suppressed>`
    with this session's exact model id and the reviewer subagent's
-   `suppressed`. End the turn once it is accepted.
+   `suppressed`. End the turn once it prints `result written`.
 
 ### Phase 1 — review replay, per fixture (before any ground-truth read)
 
@@ -612,9 +625,11 @@ in the `/tmp` paths. Per fixture:
       1.0` in this and the previous run of the same model and effort —
       recommend a harder sibling slug, keeping the saturated one), and the
       report URL when published.
-11. Clean up every `/tmp/benchmark-pr-*` directory (`rm -rf` with `.out` and
-    `.s-*` variants), your phase-state directory, your nonce cache
-    (`${TMPDIR:-/tmp}/.bench-usage-$NONCE`) and temp payload files; **remove
+11. An isolated run first deletes the sub-agents a delete left:
+    `bash "$HOME/scripts/benchmark-isolate.sh" cleanup "$PSTATE"-*` (a failure
+    names them in the chat UI). Clean up every `/tmp/benchmark-pr-*` directory
+    (`rm -rf` with `.out` and `.s-*` variants), your phase-state directory,
+    your nonce cache (`${TMPDIR:-/tmp}/.bench-usage-$NONCE`) and temp payload files; **remove
     the run lock**; log `benchmark run scored (avg f1=<x> over <n> fixtures)`;
     back up `work/` last.
 
