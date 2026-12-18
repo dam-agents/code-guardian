@@ -14,8 +14,8 @@ they are released history and stay as written.
 ## 15.7.1 — 2026-12-17
 
 **Upgrade:** `work/desk/artifact.id` exists → publish a revision of `scripts/desk/page.html` at
-that id with its `snapshot.md` page data ([docs/desk.md](docs/desk.md) → **Publish**, step 3). No
-Desk → nothing to do.
+that id with its `snapshot.md` page data ([docs/desk.md](docs/desk.md) → **Publish**, step 3). It
+needs the DAM connection: without it, do as **Publish**, step 2 says. No Desk → nothing to do.
 
 ## 15.7.0 — 2026-12-17
 
