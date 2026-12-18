@@ -134,6 +134,11 @@ r = await call('GET', '/api/artifacts/..%2F..%2Fetc/page');
 say(r.status === 404, 'only a page the data names is served');
 const ph = (await import('node:fs')).readFileSync(join(R, 'scripts/desk/page.html'), 'utf8');
 say(ph.includes('const frameDoc =') && ph.includes('scrolling="no"') && ph.includes('e.data?.cgFrame'), 'a kept page strips page scripts, hides inner scrollbar, and reports its own scrollHeight via postMessage');
+// the platform's publish check refuses a page that stores the bridge or whose public snapshot reads no page data
+say(!/=\s*window\.platform\b/.test(ph) && !/\bbridge\./.test(ph) && ph.includes('platform.request({') && ph.includes('platform.sendPrompt(')
+  && /if \(platform\.live === false\) \{[^\n]*platform\.data\.get\("snapshot\.md"\)/.test(ph), 'the page calls the bridge only as platform.<method>(), and a public snapshot reads the snapshot.md notice');
+{ const fs = await import('node:fs'), sp = join(R, 'scripts/desk/snapshot.md');
+  say(fs.existsSync(sp) && fs.readFileSync(sp, 'utf8').trim().length > 0, 'the snapshot.md notice ships with the page'); }
 EOF
 OUT="$(PORT="$PORT" WORK_DIR="$WORK" REPO_ROOT="$REPO_ROOT" node "$SANDBOX/routes.mjs" 2>>"$STDERR_LOG")"
 kill "$SRV" 2>/dev/null; wait "$SRV" 2>/dev/null

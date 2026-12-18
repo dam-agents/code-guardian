@@ -11,6 +11,12 @@ Consumed by the version check ([docs/persistence.md](docs/persistence.md) →
 Entries below 2.4.2 predate this format and also carry a **Changed** block;
 they are released history and stay as written.
 
+## 15.7.1 — 2026-12-17
+
+**Upgrade:** `work/desk/artifact.id` exists → publish a revision of `scripts/desk/page.html` at
+that id with its `snapshot.md` page data ([docs/desk.md](docs/desk.md) → **Publish**, step 3). It
+needs the DAM connection: without it, do as **Publish**, step 2 says. No Desk → nothing to do.
+
 ## 15.7.0 — 2026-12-17
 
 **Upgrade:** Only under `benchmark: enabled`, **operator-only**: grant the

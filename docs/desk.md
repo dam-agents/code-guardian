@@ -171,12 +171,23 @@ On the operator's ask in the direct session ("publish the Desk"):
 
 1. `curl -s 127.0.0.1:5555/health` must answer. No answer → tell the operator the Login item
    `code-guardian-desk` does not run (an agent created before 15.1.0 has none: the operator adds it).
-2. Publish `scripts/desk/page.html` through `create_artifact_upload_url` with `Content-Type:
-   text/html; charset=utf-8`, then `create_artifact` with `interactive: true` (the platform's
-   Interactive artifacts; fixed at creation). Write the id to `work/desk/artifact.id` and the share
-   URL to `work/desk/artifact.url` — the page's **Copy link** builds an item's link from it.
-3. A later change of `page.html` (a definition update) publishes a revision of the same id. The
-   artifact's sharing is the operator's choice in the app; never change it.
+2. Publish `scripts/desk/page.html` with its one page data piece in the same call: `dam artifact
+   create scripts/desk/page.html --interactive --title "<bot_display_name> — The Desk" --data
+   snapshot.md=scripts/desk/snapshot.md --json` (interactive is fixed at creation). Write the id to
+   `work/desk/artifact.id` and the share URL to `work/desk/artifact.url` — the page's **Copy link**
+   builds an item's link from it. The `dam` CLI comes with the DAM connection, which `kit.yaml`
+   declares as optional. `command -v dam` finds nothing, or the call fails → tell the operator the
+   error the CLI prints and that the publish needs the DAM connection (the agent's Connections →
+   DAM; operator-only). Publish nothing and change nothing in `work/desk/`.
+3. A later change of `page.html` or `snapshot.md` (a definition update) publishes a revision of the
+   same id: `dam artifact update <id> scripts/desk/page.html --data
+   snapshot.md=scripts/desk/snapshot.md`. It needs the DAM connection too: with no `dam` CLI or a
+   failed call, do as step 2 says; the live Desk stays on its last version. The artifact's sharing
+   is the operator's choice in the app; never change it.
+
+The platform refuses a version whose public snapshot would not work. So the page calls the bridge
+only as `platform.<method>(…)`, never under another name, and a public link (`platform.live` false)
+shows only the `snapshot.md` notice, never the Desk's data.
 
 ## Development
 
